@@ -1,6 +1,10 @@
 # CI only: run Medical Claim AI's real Caddy (its docker-compose.prod.yml (medical-claim-ai's own file) + Caddyfile) with tiny stand-ins for
 # its API and website, so CivicFix can be tested behind it without building the medical app.
 services:
+  # The shared-site tests use HTTP only. Leave host port 443 to the runner.
+  caddy:
+    ports: !override
+      - "127.0.0.1:80:80"
   api:
     build: !reset null
     image: nginx:1.27-alpine
