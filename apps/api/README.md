@@ -1,6 +1,6 @@
 # CivicFix API
 
-Node.js 18 / Express service that stores accounts, issues and photos in PostgreSQL, checks report evidence, and serves the admin portal and Android app.
+Node.js 24.15+ (24.x) / Express service that stores accounts, issues and photos in PostgreSQL, checks report evidence, and serves the admin portal and Android app.
 
 ## Quick start
 

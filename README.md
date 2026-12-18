@@ -8,7 +8,7 @@ Citizens report potholes, broken streetlights, garbage and drainage problems fro
 
 [![CI](https://github.com/santhosh12133/CivicGuardAI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/santhosh12133/CivicGuardAI/actions/workflows/ci.yml)
 [![End-to-end](https://github.com/santhosh12133/CivicGuardAI/actions/workflows/e2e.yml/badge.svg)](https://github.com/santhosh12133/CivicGuardAI/actions/workflows/e2e.yml)
-![Node.js](https://img.shields.io/badge/node-18%20%7C%2020-339933?logo=node.js&logoColor=white)
+![Node.js](https://img.shields.io/badge/node-24%20%7C%2020-339933?logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
 ![Expo](https://img.shields.io/badge/Expo-SDK%2054-000020?logo=expo)
 
@@ -46,7 +46,7 @@ flowchart LR
 
 | Part | Stack | Folder |
 |---|---|---|
-| API | Node.js 18, Express, Sequelize, ExifTool | [`apps/api/`](apps/api) |
+| API | Node.js 24, Express, Sequelize, ExifTool | [`apps/api/`](apps/api) |
 | Admin portal | React 19, Vite, MUI | [`apps/admin/`](apps/admin) |
 | Android app | Expo SDK 54, React Native 0.81, React Native Paper | [`apps/mobile/`](apps/mobile) |
 | Infrastructure | AWS CloudFormation (ECS Express Mode, RDS, CloudFront) | [`infra/aws/`](infra/aws) |
@@ -56,7 +56,7 @@ More: [Architecture overview](docs/architecture/overview.md) · [Project structu
 
 ## Quick start (local)
 
-Requires Node.js 18/20 and Docker.
+Requires Node.js 24.15+ (24.x) for the API, Node.js 20 for the admin portal and mobile app, and Docker.
 
 ```bash
 git clone https://github.com/santhosh12133/CivicGuardAI.git && cd CivicGuardAI
