@@ -6,7 +6,7 @@ Run the API, admin portal and Android app on your own machine.
 
 | Tool | Version | For |
 |---|---|---|
-| Node.js | 18 LTS for the API (matches the Docker image), 20 LTS for the admin portal and app | Everything |
+| Node.js | 24.15+ (24.x) for the API (matches the Docker image), 20 LTS for the admin portal and app | Everything |
 | npm | 9+ (bundled with Node) | Installing dependencies |
 | PostgreSQL | 15+ (17 in CI and on AWS), or Docker | The API's database |
 | Android phone with [Expo Go](https://expo.dev/go), or Android Studio emulator | Android 10+ | The app |
