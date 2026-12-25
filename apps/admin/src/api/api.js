@@ -201,6 +201,32 @@ export const issuesAPI = {
   },
 };
 
+export const repairsAPI = {
+  // state: due, upcoming or done.
+  list: async (params, { signal } = {}) => {
+    const response = await api.get("/repair-checks", { params, signal });
+    return { checks: response.data, total: Number(response.headers["x-total-count"] ?? response.data.length) };
+  },
+  counts: async () => (await api.get("/repair-checks/counts")).data,
+  // Contractors and agencies named before.
+  parties: async () => (await api.get("/repair-checks/parties")).data,
+  // What was found. Returns the issue.
+  record: async (checkId, { result, note, photo, position }) => {
+    const form = new FormData();
+    form.append("result", result);
+    if (note) form.append("note", note);
+    if (position) {
+      form.append("latitude", String(position.latitude));
+      form.append("longitude", String(position.longitude));
+    }
+    if (photo) form.append("image", photo);
+    return (await api.post(`/repair-checks/${checkId}/result`, form)).data;
+  },
+  plan: async (issueId, visit) => (await api.post(`/issues/${issueId}/repair-checks`, visit)).data,
+  notice: async (issueId) => (await api.get(`/issues/${issueId}/notice`)).data,
+  recordNotice: async (issueId, notice) => (await api.post(`/issues/${issueId}/notice`, notice)).data,
+};
+
 export const notificationsAPI = {
   list: async () => (await api.get("/notifications", { params: { limit: 15 } })).data,
   unread: async () => (await api.get("/notifications/unread")).data.unread,

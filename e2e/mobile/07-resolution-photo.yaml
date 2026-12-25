@@ -1,5 +1,5 @@
 appId: com.civicfix.app
-name: A citizen sees the city team's resolution photo on a fixed report
+name: A citizen sees the resolution photo on a fixed report and says whether it is really fixed
 ---
 - launchApp:
     clearState: true
@@ -42,6 +42,23 @@ name: A citizen sees the city team's resolution photo on a fixed report
 - assertNotVisible:
     id: "resolution-photo-failed"
 - takeScreenshot: 07-resolution-photo
+# "Is it really fixed?" The answer can be changed.
+- scrollUntilVisible:
+    element:
+      id: "repair-no"
+    direction: DOWN
+- assertVisible: "Is it really fixed?"
+- tapOn:
+    id: "repair-no"
+- extendedWaitUntil:
+    visible: "Thank you. The city team has been asked to look again."
+    timeout: 30000
+- takeScreenshot: 07-still-there
+- tapOn:
+    id: "repair-yes"
+- extendedWaitUntil:
+    visible: "Thank you. The city team will also check it.*"
+    timeout: 30000
 - scrollUntilVisible:
     element: "Drain cleared and covered"
     direction: DOWN

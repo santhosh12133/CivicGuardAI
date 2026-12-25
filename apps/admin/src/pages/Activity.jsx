@@ -6,16 +6,20 @@ import {
 import { Link as RouterLink } from "react-router-dom";
 import { auditAPI, issuesAPI, errorText } from "../api/api";
 import { formatDay, priorityOf } from "../categories";
+import { RESPONSIBLE_TYPES, RESULTS, checkTitle } from "../repairs";
 
 const ACTIONS = {
   "staff.created": "Added a staff account",
   "staff.role_changed": "Changed a role",
   "staff.password_reset": "Reset a password",
   "account.deleted": "Account deleted by its owner",
-  "issue.triaged": "Changed assignment or priority",
+  "issue.triaged": "Changed internal details",
   "issue.reviewed": "Reviewed evidence",
   "issue.deleted": "Deleted an issue",
   "issues.exported": "Exported issues",
+  "repair.checked": "Checked a repair",
+  "repair.check_planned": "Planned a repair check",
+  "notice.sent": "Sent a notice",
 };
 
 const describe = ({ action, details }, people) => {
@@ -26,12 +30,18 @@ const describe = ({ action, details }, people) => {
   if (action === "issue.reviewed") return details.needs_review ? "Sent back for review" : "Marked as reviewed";
   if (action === "issue.deleted") return `It was ${details.status}`;
   if (action === "issues.exported") return `${details.rows} ${details.rows === 1 ? "issue" : "issues"}`;
+  if (action === "repair.checked") return `${RESULTS[details.result]?.short || details.result} (${checkTitle(details)})`;
+  if (action === "repair.check_planned") return `For ${formatDay(details.due_on)}${details.reason ? `: ${details.reason}` : ""}`;
+  if (action === "notice.sent") return `To ${details.to}`;
   if (action === "issue.triaged") {
-    const { assigned_to: assigned, priority, due_date: due } = details;
+    const { assigned_to: assigned, priority, due_date: due, responsible_type: type, responsible_name: name, liable_until: until } = details;
+    const party = type && (RESPONSIBLE_TYPES.find((item) => item.id === type.to)?.label.toLowerCase() || "not recorded");
     return [
       assigned && `assigned to ${person(assigned.to)} (was ${person(assigned.from)})`,
       priority && `priority ${priorityOf(priority.to).label} (was ${priorityOf(priority.from).label})`,
       due && (due.to ? `due ${formatDay(due.to)}` : "due date removed"),
+      (type || name) && `responsible: ${[party, name && (name.to || "no name")].filter(Boolean).join(", ")}`,
+      until && (until.to ? `liable until ${formatDay(until.to)}` : "liability date removed"),
     ].filter(Boolean).join("; ").replace(/^./, (first) => first.toUpperCase());
   }
   return "";

@@ -35,6 +35,7 @@ import { dateTime, shortDate } from '../ui/time';
 const describeUpdate = (update) => {
   if (!update.from_status && update.to_status === 'Open') return 'Reported';
   if (update.to_status === 'Resolved') return 'Marked as resolved';
+  if (update.to_status === 'Open') return 'Opened again';
   if (update.to_status)
     return `Status changed to ${statusInfo(update.to_status).label}`;
   if (update.photo_url && !update.note) return 'Photo added';
@@ -153,6 +154,76 @@ const SupportCard = ({ issue, onChange }) => {
           testID="support-button"
         />
       ) : null}
+    </Card>
+  );
+};
+
+/**
+ * "Is it really fixed?", for the people who reported or support a repaired
+ * problem. A "no" sends the city team to look again.
+ */
+const RepairAnswerCard = ({ issue, onChange }) => {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const answer = issue.my_repair_answer;
+
+  const send = async (fixed) => {
+    if (fixed === answer) return;
+    try {
+      setSaving(true);
+      setError(null);
+      const { data } = await api.post(
+        `/api/issues/${issue.id}/repair-answer`,
+        { fixed }
+      );
+      onChange(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reply =
+    answer === true
+      ? 'Thank you. The city team will also check it 30 and 90 days after the repair.'
+      : answer === false
+        ? 'Thank you. The city team has been asked to look again.'
+        : 'You know the place. Your answer helps the city check its work.';
+
+  return (
+    <Card style={styles.section}>
+      <Text style={type.heading}>Is it really fixed?</Text>
+      <Text style={[type.caption, styles.answerText]} testID="repair-reply">
+        {reply}
+      </Text>
+      {error ? (
+        <Banner tone="error" style={styles.answerError}>
+          {error}
+        </Banner>
+      ) : null}
+      <View style={styles.answerButtons}>
+        <Button
+          compact
+          variant={answer === true ? 'primary' : 'secondary'}
+          icon={answer === true ? 'check' : 'thumb-up-outline'}
+          title="Yes, it is fixed"
+          onPress={() => send(true)}
+          disabled={saving}
+          style={styles.answerButton}
+          testID="repair-yes"
+        />
+        <Button
+          compact
+          variant={answer === false ? 'primary' : 'secondary'}
+          icon={answer === false ? 'check' : 'alert-outline'}
+          title="No, still there"
+          onPress={() => send(false)}
+          disabled={saving}
+          style={styles.answerButton}
+          testID="repair-no"
+        />
+      </View>
     </Card>
   );
 };
@@ -307,6 +378,15 @@ const IssueDetailScreen = ({ navigation }) => {
           </Card>
         ) : null}
 
+        {issue.can_confirm_repair ? (
+          <RepairAnswerCard
+            issue={issue}
+            onChange={(change) =>
+              setIssue((current) => ({ ...current, ...change }))
+            }
+          />
+        ) : null}
+
         {issue.needs_review && issue.status !== 'Resolved' ? (
           <Banner tone="info" style={styles.section}>
             The city team is checking the photo and location before acting on
@@ -431,6 +511,15 @@ const styles = StyleSheet.create({
   resolvedHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   resolvedCaption: { marginTop: 2, marginBottom: space.md },
   resolvedPhoto: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.md },
+
+  answerText: { marginTop: 2 },
+  answerError: { marginTop: space.md },
+  answerButtons: {
+    flexDirection: 'row',
+    gap: space.sm,
+    marginTop: space.md,
+  },
+  answerButton: { flex: 1 },
 
   supportRow: {
     flexDirection: 'row',

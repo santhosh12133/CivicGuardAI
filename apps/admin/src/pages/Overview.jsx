@@ -24,6 +24,7 @@ import { useNavigate } from "react-router-dom";
 import { issuesAPI } from "../api/api";
 import { useCategories, localDate, formatDay, PRIORITIES, STATUSES } from "../categories";
 import { STATUS_HEX, PRIORITY_HEX } from "../theme/theme";
+import { responsibleText } from "../repairs";
 
 const PERIODS = [
   { days: 7, label: "7 days" },
@@ -77,6 +78,60 @@ const Panel = ({ title, subtitle, action, children, sx }) => (
     {children}
   </Paper>
 );
+
+// Counts, not a score: a few visits say little about a contractor.
+const heldText = ({ holding, failed }) => (holding + failed ? `${holding} of ${holding + failed} held` : "No visits yet");
+
+const RepairsPanel = ({ repairs, onOpen }) => {
+  const { visited, after30Days, after90Days, residents, closures, byResponsible } = repairs;
+  const answers = residents.fixed + residents.notFixed;
+  const visits = visited.holding + visited.failed + visited.unclear + visited.not_found;
+  const facts = [
+    ["After 30 days", heldText(after30Days)],
+    ["After 90 days", heldText(after90Days)],
+    ["Residents who answered", answers ? `${residents.fixed} of ${answers} say it is fixed` : "None yet"],
+    ["Closed with a photo of the work", closures.total ? `${closures.withPhoto} of ${closures.total}` : "None closed"],
+  ];
+  return (
+    <Panel
+      title="Did the repairs hold?"
+      subtitle={`${visits} ${visits === 1 ? "visit" : "visits"} in this period · ${repairs.upcoming} planned`}
+      action={<Button onClick={onOpen}>Repair checks</Button>}
+      sx={{ mb: 2 }}
+    >
+      <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 2 }}>
+        {facts.map(([label, value]) => (
+          <Box key={label}>
+            <Typography variant="body2" color="text.secondary">{label}</Typography>
+            <Typography sx={{ fontWeight: 700 }}>{value}</Typography>
+          </Box>
+        ))}
+      </Box>
+      {byResponsible.length > 0 && (
+        <Box sx={{ overflowX: "auto", mt: 2 }}>
+          <Table size="small" aria-label="Repairs by who made them">
+            <TableHead>
+              <TableRow>
+                <TableCell>Responsible</TableCell>
+                <TableCell align="right">Holding</TableCell>
+                <TableCell align="right">Damage is back</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {byResponsible.map((row) => (
+                <TableRow key={`${row.type} ${row.name}`}>
+                  <TableCell>{row.name || responsibleText({ type: row.type, liable: null }).replace(/,.*/, "")}</TableCell>
+                  <TableCell align="right">{row.holding}</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: row.failed ? 700 : 400 }}>{row.failed}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Box>
+      )}
+    </Panel>
+  );
+};
 
 const Overview = () => {
   const navigate = useNavigate();
@@ -154,6 +209,7 @@ const Overview = () => {
         <StatCard label="Overdue" value={stats.overdue} color="error.main" hint="Past due date, or open 7+ days" onClick={() => goToIssues({ overdue: "1" })} />
         <StatCard label="Assigned to me" value={assignment.mine} color="secondary.main" hint="Unresolved" onClick={() => goToIssues({ assigned: "me", status: "unresolved" })} />
         <StatCard label="Unassigned" value={assignment.unassigned} color="text.secondary" hint="Unresolved, no owner" onClick={() => goToIssues({ assigned: "none", status: "unresolved" })} />
+        {stats.repairs && <StatCard label="Repair checks due" value={stats.repairs.due} color="warning.main" hint="Repairs to look at again" onClick={() => navigate("/checks")} />}
       </Box>
 
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "2fr 1fr" }, gap: 2, mb: 2 }}>
@@ -252,6 +308,8 @@ const Overview = () => {
           </Box>
         </Panel>
       </Box>
+
+      {stats.repairs && <RepairsPanel repairs={stats.repairs} onOpen={() => navigate("/checks")} />}
 
       <Panel title="Workload" subtitle="Unresolved issues per person">
         {assignment.byAssignee.length === 0 ? (

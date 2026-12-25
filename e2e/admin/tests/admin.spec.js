@@ -353,6 +353,67 @@ test('resolving an issue with a resolution photo', async ({ page }) => {
   await expect(timeline.getByText('Photo added')).toBeVisible();
 });
 
+test('a repair is checked again: a contractor is named, the damage is back, the issue opens again', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 12.9717, longitude: 77.5946, accuracy: 8 });
+  // Something of its own to repair, at a spot of its own.
+  const created = await callAs(page, seed.ravi, 'POST', '/api/issues', {
+    title: 'Broken slab near the clinic', description: 'It rocks.', category: 'road_damage', latitude: 12.9716, longitude: 77.62,
+  });
+  const { id } = await created.json();
+  await callAs(page, seed.admin, 'PUT', `/api/issues/${id}`, { status: 'Resolved' });
+  await callAs(page, seed.ravi, 'POST', `/api/issues/${id}/repair-answer`, { fixed: false });
+
+  await login(page, seed.admin.email, seed.admin.password);
+  await expect(stat(page, 'Repair checks due')).toHaveText('1');
+  await page.getByRole('button', { name: /^Repair checks/ }).first().click();
+  await expect(page).toHaveURL(/\/checks$/);
+  const row = page.getByRole('listitem', { name: 'Broken slab near the clinic' });
+  await expect(row).toContainText('A resident says it is not fixed');
+  await expect(row).toContainText('Due today');
+
+  // Who has to act, on the issue page.
+  await row.getByRole('link', { name: 'Broken slab near the clinic' }).click();
+  const repair = page.getByRole('region', { name: 'Repair' });
+  await expect(repair.getByRole('list', { name: 'Planned visits' }).getByRole('listitem')).toHaveCount(3);
+  await expect(repair).toContainText('0 yes, 1 no');
+  await pickOption(page, 'Who must act if it fails', 'Contractor');
+  await repair.getByLabel("Contractor's name").fill('Roadworks & Sons');
+  await repair.getByLabel('Liable until').fill('2099-03-31');
+  await repair.getByRole('button', { name: 'Save who is responsible' }).click();
+  await expect(page.getByText('Saved who is responsible.')).toBeVisible();
+  await expect(repair).toContainText('Before the liability ends');
+
+  // The visit.
+  await repair.getByRole('listitem').filter({ hasText: 'A resident says' }).getByRole('button', { name: 'Record visit' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('The damage is back').check();
+  await expect(dialog.getByRole('button', { name: 'Save visit' })).toBeDisabled();
+  await dialog.getByLabel('Photo of the visit').setInputFiles(RESOLUTION_PHOTO);
+  await dialog.getByRole('button', { name: 'Use my position' }).click();
+  await expect(dialog).toContainText('accurate to 8 m');
+  await dialog.getByLabel('Note (optional)').fill('Slab cracked across');
+  await dialog.getByRole('button', { name: 'Save visit' }).click();
+  await expect(page.getByText('The damage is back: the issue is open again.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Timeline' })).toContainText('Checked: the damage is back. Slab cracked across');
+  await expect(repair.getByRole('list', { name: 'Visits made' })).toContainText('from the spot');
+
+  // The letter.
+  await repair.getByRole('button', { name: 'Draft a notice or work order' }).click();
+  await expect(dialog).toContainText('Notice to the contractor');
+  await expect(dialog.getByLabel('Text')).toHaveValue(/To: Roadworks & Sons[\s\S]*liable for defects in this work until 31 March 2099[\s\S]*Slab cracked across/);
+  await expect(dialog).toContainText('Still to fill in: [Name and post of the engineer]');
+  await dialog.getByRole('button', { name: 'Record as sent' }).click();
+  await expect(page.getByText(/^Recorded as sent/)).toBeVisible();
+
+  await page.goto('/checks?tab=done');
+  await expect(page.getByRole('listitem', { name: 'Broken slab near the clinic' })).toContainText('Damage is back');
+  await page.goto('/activity');
+  await expect(page.getByRole('row').filter({ hasText: 'Sent a notice' })).toContainText('To Roadworks & Sons');
+  // The next tests count the seeded issues only.
+  await callAs(page, seed.admin, 'DELETE', `/api/issues/${id}`);
+});
+
 test('overview reflects the changes', async ({ page }) => {
   await login(page, seed.admin.email, seed.admin.password);
   await expect(stat(page, 'Resolved')).toHaveText('1');
@@ -430,7 +491,7 @@ test('the activity log shows what staff did, with names', async ({ page }) => {
   const table = page.getByRole('table', { name: 'Activity' });
   const latest = table.getByRole('row').nth(1);
   await expect(latest).toContainText('E2E Admin');
-  await expect(latest).toContainText('Changed assignment or priority');
+  await expect(latest).toContainText('Changed internal details');
   await expect(latest).toContainText('Assigned to Ward Officer (was nobody)');
 
   await pickOption(page, 'Show', 'Added a staff account');

@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
+  Badge,
   Box,
   Drawer,
   List,
@@ -14,18 +15,39 @@ import { useTheme } from "@mui/material/styles";
 import OverviewIcon from "@mui/icons-material/SpaceDashboardOutlined";
 import IssuesIcon from "@mui/icons-material/ListAlt";
 import MapIcon from "@mui/icons-material/MapOutlined";
+import ChecksIcon from "@mui/icons-material/FactCheckOutlined";
 import StaffIcon from "@mui/icons-material/GroupOutlined";
 import ActivityIcon from "@mui/icons-material/HistoryOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
 import { useNavigate, useLocation } from "react-router-dom";
-import { adminAuth } from "../api/api";
+import { adminAuth, repairsAPI } from "../api/api";
+import { CHECKS_CHANGED } from "../repairs";
 import Logo from "./Logo";
 
 export const DRAWER_WIDTH = 248;
 
+const REFRESH_MS = 5 * 60 * 1000;
+
+/** How many repair checks are due, for the number in the menu. */
+const useDueChecks = () => {
+  const [due, setDue] = useState(0);
+  useEffect(() => {
+    const load = () => repairsAPI.counts().then((counts) => setDue(counts.due)).catch(() => {});
+    load();
+    const timer = setInterval(() => document.visibilityState === "visible" && load(), REFRESH_MS);
+    window.addEventListener(CHECKS_CHANGED, load);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener(CHECKS_CHANGED, load);
+    };
+  }, []);
+  return due;
+};
+
 const Sidebar = ({ user, mobileOpen, onMobileClose }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const dueChecks = useDueChecks();
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up("md"));
 
@@ -44,6 +66,7 @@ const Sidebar = ({ user, mobileOpen, onMobileClose }) => {
     { text: "Overview", icon: <OverviewIcon />, path: "/" },
     { text: "Issues", icon: <IssuesIcon />, path: "/issues" },
     { text: "Map", icon: <MapIcon />, path: "/map" },
+    { text: "Repair checks", icon: <ChecksIcon />, path: "/checks", count: dueChecks },
     ...(user?.role === "admin"
       ? [
           { text: "Staff", icon: <StaffIcon />, path: "/staff" },
@@ -67,6 +90,7 @@ const Sidebar = ({ user, mobileOpen, onMobileClose }) => {
             <ListItemButton selected={isActive(item.path)} onClick={() => navigate(item.path)}>
               <ListItemIcon sx={{ minWidth: 38 }}>{item.icon}</ListItemIcon>
               <ListItemText primary={item.text} primaryTypographyProps={{ fontWeight: 600, fontSize: 14 }} />
+              {item.count > 0 && <Badge badgeContent={item.count} color="error" max={99} sx={{ mr: 1.5 }} aria-label={`${item.count} due`} />}
             </ListItemButton>
           </ListItem>
         ))}

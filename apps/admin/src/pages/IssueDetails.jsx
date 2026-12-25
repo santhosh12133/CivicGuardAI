@@ -21,6 +21,7 @@ import { issuesAPI } from "../api/api";
 import { useCategories, categoryLabel, STATUS_COLORS, STATUSES, PRIORITIES, priorityOf, formatDay, currentUser, evidenceBadge } from "../categories";
 import IssueMap from "../components/IssueMap";
 import EvidenceCard from "../components/EvidenceCard";
+import RepairCard from "../components/RepairCard";
 
 const Field = ({ label, children }) => (
   <Box sx={{ mb: 2.5 }}>
@@ -359,6 +360,7 @@ const IssueDetails = ({ id }) => {
         <Stack spacing={2}>
           <EvidenceCard issue={issue} onSaved={showSaved} onError={showError} />
           <TriageCard issue={issue} onSaved={showSaved} onError={showError} />
+          <RepairCard issue={issue} onSaved={showSaved} onError={showError} />
           <Card>
             <CardContent>
               <Typography variant="h6" gutterBottom>Update this issue</Typography>
