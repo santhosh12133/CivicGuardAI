@@ -4,7 +4,7 @@
 
 **Report a civic problem with one photo. Watch it get fixed.**
 
-Citizens report potholes, broken streetlights, garbage and drainage problems from an Android app. Every photo is checked on the server: it must have been taken in the last 24 hours, at the reported spot. Municipal staff triage and resolve reports in a web portal, and citizens follow each report through a public timeline.
+Citizens report potholes, broken streetlights, garbage and drainage problems from an Android app. Every photo is checked on the server: it must have been taken in the last 24 hours, and its GPS position, when it has one, must match the reported spot. Municipal staff triage and resolve reports in a web portal, and citizens follow each report through a public timeline.
 
 [![CI](https://github.com/santhosh12133/CivicGuardAI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/santhosh12133/CivicGuardAI/actions/workflows/ci.yml)
 [![End-to-end](https://github.com/santhosh12133/CivicGuardAI/actions/workflows/e2e.yml/badge.svg)](https://github.com/santhosh12133/CivicGuardAI/actions/workflows/e2e.yml)
@@ -29,7 +29,7 @@ Citizens report potholes, broken streetlights, garbage and drainage problems fro
 
 **Under the hood**
 
-- **Evidence checks** — embedded capture date ≤ 24 h, photo GPS ≤ 200 m from the reporter, camera metadata required, perceptual-hash duplicate detection ([details](docs/architecture/evidence-validation.md)).
+- **Evidence checks** — embedded capture date ≤ 24 h, photo GPS ≤ 200 m from the reporter, camera metadata required, perceptual-hash duplicate detection. Staff see what each photo proved and which reports may be the same problem; the public sees photos without their metadata ([details](docs/architecture/evidence-validation.md)).
 - **Secure sessions** — 15-minute access tokens, rotating refresh tokens with reuse detection, real sign-out and "sign out everywhere", account lockout ([details](docs/architecture/authentication.md)).
 - **One-click AWS deployment** — CloudFormation + GitHub Actions with OpenID Connect: no AWS keys anywhere ([guide](docs/deployment/aws.md)).
 - **Tested end to end** — API integration tests on PostgreSQL, Playwright for the portal and Maestro on an Android emulator on every pull request.

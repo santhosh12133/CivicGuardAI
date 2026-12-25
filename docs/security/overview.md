@@ -40,7 +40,7 @@ Details: [Authentication](../architecture/authentication.md).
 | Validation | `express-validator` on every route (UUIDs, coordinates, status, category, lengths); unknown statuses rejected |
 | Body size | 1 MB JSON/form |
 | Uploads | One file, ≤ 10 MB, JPEG/PNG/GIF/WebP by MIME type; server-generated random file names; served from a strict name pattern only; rejected uploads deleted |
-| EXIF parsing | ExifTool in a separate process with a 5 s timeout |
+| EXIF parsing | ExifTool in a separate process with a 15 s timeout; metadata removed before the photo is stored |
 | SQL | Sequelize parameterised queries; the one raw `ALTER TABLE` uses fixed identifiers |
 | Evidence | Server-side checks; clients are untrusted ([Evidence validation](../architecture/evidence-validation.md)) |
 

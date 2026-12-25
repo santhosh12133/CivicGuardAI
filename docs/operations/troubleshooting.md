@@ -45,6 +45,7 @@ Find the symptom, check the likely causes in order. For outages follow [Incident
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | *Cannot connect to server* | Wrong server address, server asleep (Render free), no internet | Check **Login → Server**; open `<API URL>/health` in the phone's browser |
+| *This photo could not be processed* | The file is damaged, or the server could not remove its metadata (disk full, very slow CPU) | Take a new photo; if it keeps happening, look for `Could not remove photo metadata` in the API log |
 | *Photo is older than 24 hours* | Gallery photo too old | Take a new photo with the camera |
 | *Photo was taken N m away from reported location* | Location services off/inaccurate when reporting, or photo from elsewhere | Turn on precise location, wait for a GPS fix, report from the spot |
 | *Photo has no camera metadata* / *no date metadata* | Screenshot, downloaded or edited image, or a messaging app stripped the metadata | Use the camera button, or the original photo from the camera roll |

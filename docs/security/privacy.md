@@ -13,7 +13,8 @@ What personal data CivicFix collects, why, who can see it, where it goes, and ho
 | Google account ID | Google sign-in | Link account | `users.google_id` | Nobody (internal) |
 | Report text, category | Citizen | The report | `issues` | **Public** |
 | Report location (coordinates, address) | Device GPS | Locate the problem | `issues.latitude/longitude/address` | **Public** |
-| Photo, including its EXIF metadata | Camera / gallery | Evidence | `photos.data` | **Public** (anyone with the URL; listed with public issues) |
+| Photo, without its EXIF metadata | Camera / gallery | Evidence | `photos.data` | **Public** (anyone with the URL; listed with public issues) |
+| Photo capture time and distance from the reported spot | Photo metadata | Evidence | `issues.evidence` | Staff, admin |
 | Who reported an issue | Session | Follow-up, accountability | `issues.user_id` | Staff, admins; the reporter |
 | Staff notes, status changes | Staff | Public accountability | `issue_updates` | **Public** (staff names shown; citizen names hidden) |
 | Device / sign-in info: IP, user agent, times | Requests | Security (sessions, investigation) | `sessions`, API logs | Operators |
@@ -25,7 +26,7 @@ CivicFix does not use analytics, advertising or tracking SDKs, and does not sell
 
 Issue reports are public: anyone can list issues and see their description, category, location, photos and timeline. Citizens' **identities** are not public (reporter name/email and citizen timeline-author names are only returned to staff and admins). The app should make clear that a report and its photo are public before submission.
 
-**Photos keep their original EXIF metadata**, which can include the exact GPS position (already public as the report location), capture time and camera model. Stripping metadata after validation is a planned improvement ([threat model](threat-model.md#prioritised-improvements)).
+**Photos are published without their metadata.** GPS position, capture time, phone model, serial numbers and owner name are removed after the [evidence checks](../architecture/evidence-validation.md#6-metadata-is-removed-before-the-photo-is-stored) and before the photo is stored. Photos stored by versions before this still have theirs until you run `npm run clean-photos -- --apply` once ([scripts](../reference/scripts.md)). Database backups made before then still contain the originals.
 
 ## Third parties (processors)
 

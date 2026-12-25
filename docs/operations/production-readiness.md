@@ -18,7 +18,7 @@ Last reviewed: 2026-11.
 | Schema upgrades on existing databases | ✅ | `schema.test.js`; additive-only rule |
 | Audit log of admin account actions | ⬜ | [Threat model T20](../security/threat-model.md) |
 | Self-service account deletion | ⬜ | Manual process in [Privacy](../security/privacy.md#requests-from-individuals) |
-| Photo metadata stripped before publishing | ⬜ | [Threat model](../security/threat-model.md#prioritised-improvements) |
+| Photo metadata stripped before publishing | ✅ | `evidence.test.js`. After upgrading an existing database, run `npm run clean-photos -- --apply` once |
 
 ## Infrastructure (AWS)
 
@@ -39,7 +39,7 @@ Last reviewed: 2026-11.
 | Area | Status | Evidence / next step |
 |---|---|---|
 | CI on every change | ✅ | `ci.yml` |
-| End-to-end tests on every PR | ✅ | `e2e.yml` (19 portal tests, 6 Android flows) |
+| End-to-end tests on every PR | ✅ | `e2e.yml` (25 portal tests, 7 Android flows) |
 | Automated deploy with health gate | ✅ | `deploy-aws.yml` |
 | Signed Android releases | 🟡 | Workflow ready; operator adds the signing secrets |
 | Branch protection on `main` | 🟡 | Operator enables it ([CI/CD](../reference/ci-cd.md#recommended-branch-protection-for-main)) |

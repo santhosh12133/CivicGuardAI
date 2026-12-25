@@ -36,6 +36,9 @@ erDiagram
     string resolved_photo_url
     string phash
     bool needs_review
+    string_array review_reasons
+    jsonb evidence
+    uuid reviewed_by FK
     uuid user_id FK
     string priority "low | normal | high | urgent"
     uuid assigned_to FK
@@ -111,7 +114,10 @@ Every account has at least one way to sign in: an email with a password, a phone
 | `photo_url` | string, nullable | `…/uploads/<photos.name>` |
 | `resolved_photo_url` | string, nullable | Photo staff added when resolving |
 | `phash` | string, nullable | 64-bit perceptual hash (hex) for duplicate detection |
-| `needs_review` | boolean | Set when evidence is uncertain (see [Evidence validation](evidence-validation.md)) |
+| `needs_review` | boolean | Set when evidence is uncertain, cleared by staff (see [Evidence validation](evidence-validation.md#review-by-staff)) |
+| `review_reasons` | string[] | Why it was flagged. Kept after the review. Staff only |
+| `evidence` | jsonb, nullable | What the photo's metadata showed: `captured_at`, `captured_at_zone_known`, `location` (`photo` or `device`), `distance_m`. Staff only |
+| `reviewed_by`, `reviewed_at` | UUID FK → `users`, timestamp; nullable | Who last checked the evidence, and when. `SET NULL` if the account is removed. Staff only |
 | `user_id` | UUID FK → `users`, nullable | Reporter. `ON DELETE SET NULL` keeps the issue if the account is removed |
 | `priority` | string(10) | `low`, `normal` (default), `high`, `urgent`. Staff only |
 | `assigned_to` | UUID FK → `users`, nullable | Staff member or admin handling it; `SET NULL` if removed. Staff only |

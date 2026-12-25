@@ -16,9 +16,16 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 - **Android releases:** signed APK built, launch-tested on an emulator and published to GitHub Releases.
 - **Tests:** backend unit and integration suites on PostgreSQL; Playwright (admin portal) and Maestro (Android) end-to-end suites on every pull request.
 - **Repository:** structured documentation in `docs/` (architecture, ADRs, API, deployment, operations, security, testing, reference); `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue forms, CODEOWNERS, Dependabot, EditorConfig; root convenience scripts; admin lint in CI.
+- **Evidence review:** the portal shows what each photo proved (when it was taken, how far from the spot), why a report needs review, and possible duplicates (a similar photo, or the same category within 50 m). Staff can mark a report as reviewed or send it back; before, the flag could never be cleared.
+- **API:** `review_reasons`, `evidence`, `reviewer`, `reviewed_at` and `possible_duplicates` for staff; `needs_review` accepted by `PUT /api/issues/:id`.
+- `npm run clean-photos` removes metadata from photos stored by earlier versions.
 
 ### Changed
 
+- "Verified" in the portal now means the photo's own date and GPS were confirmed. Photos without GPS show "Location unconfirmed".
+- Duplicate photos are compared in PostgreSQL (14 or later) instead of loading every hash into the API.
+- The address lookup runs after the evidence checks, so rejected photos are answered at once.
+- `exiftool-vendored` 39, `image-hash` 8 and `multer` 2; the deploy workflow tests on Node.js 24, the version the API runs on (the new libraries don't load on 18).
 - **Android app redesign:** one design system (`apps/mobile/src/ui`) with the CivicFix palette and the admin dashboard's status colours; native screen transitions; loading placeholders; a Reported > In progress > Resolved progress tracker on cards and the issue screen; status filters with counts; a three-step report form; settings-style profile; shared sign-in layout.
 - **Repository layout:** the apps moved to `apps/api` (was `backend/`), `apps/admin` (was `admin/`) and `apps/mobile` (was `mobile/`); packages renamed `civicfix-api`, `civicfix-admin`, `civicfix-mobile`. Prettier config moved to the root.
 - Replaced the placeholder app icons and the portal's Vite icon with a CivicFix icon.
@@ -31,6 +38,9 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 
 ### Fixed
 
+- Reports without a photo were accepted as if verified; they are now flagged for review.
+- Photos whose GPS the phone had blanked to `0,0` were rejected as thousands of kilometres away.
+- A report and its first timeline entry, or an update and its entry, can no longer be saved only in part.
 - **Admin map:** OpenStreetMap refused the map tiles ("Access blocked") because the site sent no referrer; Caddy now sends `strict-origin-when-cross-origin` and `setup-server.sh` restarts Caddy so Caddyfile changes apply.
 - **Android app:** the issue screen now refreshes when shown and on pull-down, the resolution photo appears right under the progress tracker, and resolved cards show the fix photo.
 - New issues can no longer be created with a status other than `Open`.
@@ -47,10 +57,14 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 
 ### Security
 
+- **Account takeover:** someone who registered with another person's email kept access after the real owner signed in with Google. The first link to a citizen account now removes the earlier password and ends its sessions.
+- **Photo privacy:** public photos no longer contain GPS, capture time, phone model, serial numbers or owner name. Run `npm run clean-photos -- --apply` once after upgrading to clean existing photos.
+- Updated API dependencies: 20 known vulnerabilities (3 critical) down to 2 moderate, both in `uuid` through Sequelize.
 - The old `create-officers.js` script, which created admins with a fixed password, was removed earlier; change any accounts it created.
 
 ### Operational
 
+- New `issues` columns and an index are created on start-up (`DB_SYNC=true`, set in every deployment file here). If you turned it off, turn it on for the first start of this version.
 - If you configured Vercel or Render by hand, change the root directory to `apps/admin` (Vercel) and the Dockerfile path to `apps/api/Dockerfile` (Render; `render.yaml` is already updated).
 - New optional configuration for email, SMS and Google sign-in ([Sign-in providers](docs/deployment/sign-in-providers.md)). Existing deployments keep working without it.
 - New tables `sessions` and `otp_codes`, and new `users` columns, are created automatically on start-up (`DB_SYNC=true`). Existing signed-in users must sign in again once after upgrading.

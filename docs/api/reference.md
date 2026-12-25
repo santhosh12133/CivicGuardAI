@@ -145,6 +145,7 @@ Issue reads are public, but responses depend on who is asking (send the bearer t
 | `is_mine` | `false` | `true` | `true` only for their own |
 | `reporter` (`{ id, name, email }`) and `user_id` | — | — | ✓ |
 | Triage: `priority`, `assigned_to`, `assignee` (`{ id, name }`), `due_date`, `is_overdue` | — | — | ✓ |
+| Evidence: `review_reasons`, `evidence`, `reviewer` (`{ id, name }`), `reviewed_by`, `reviewed_at`; on a single issue also `possible_duplicates` | — | — | ✓ |
 | Timeline author name of a citizen | hidden (`null`) | ✓ (their own) | ✓ |
 | Timeline author name of staff/admin | ✓ | ✓ | ✓ |
 
@@ -235,6 +236,24 @@ Returns one issue by UUID, including its timeline:
 }
 ```
 
+Staff and admins also get the evidence and the reports that may describe the same problem (at most 10: similar photos first, then nearest). Values are explained in [Evidence validation](../architecture/evidence-validation.md#review-by-staff).
+
+```json
+{
+  "needs_review": true,
+  "review_reasons": ["similar_photo"],
+  "evidence": { "captured_at": "2026-12-25T11:24:00.000Z", "captured_at_zone_known": true, "location": "photo", "distance_m": 12 },
+  "reviewer": null,
+  "reviewed_at": null,
+  "possible_duplicates": [
+    { "id": "…", "title": "Pothole near the signal", "status": "Open", "photo_url": "…", "created_at": "…",
+      "distance_m": 20, "similar_photo": true, "nearby": true }
+  ]
+}
+```
+
+`captured_at` has no `Z` when the photo did not say which time zone it was taken in.
+
 `400` for a malformed id, `404` if it does not exist.
 
 ### POST `/api/issues`
@@ -300,11 +319,14 @@ Optional fields include:
   "photo_url": "https://example.com/resolution.jpg",
   "priority": "high",
   "assigned_to": "<user id of a staff member or admin>",
-  "due_date": "2026-11-30"
+  "due_date": "2026-11-30",
+  "needs_review": false
 }
 ```
 
 Triage fields: `priority` is `low`, `normal`, `high` or `urgent`; `assigned_to` must be a staff member or admin (`""` or `null` unassigns); `due_date` is YYYY-MM-DD (`""` or `null` clears it). They are internal and add no timeline entry.
+
+`needs_review: false` marks the evidence as reviewed by the signed-in person; `true` puts the report back in the review queue. Also internal.
 
 `note` (up to 1000 characters) is shown to citizens in the timeline; a note on its own is a valid update. A status change, note or uploaded photo each add a timeline entry. An optional multipart `image` is stored as the resolution photo when the issue is (or becomes) `Resolved`, otherwise as the issue photo; earlier photos stay in the timeline.
 

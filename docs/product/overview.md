@@ -47,7 +47,7 @@ What makes reports trustworthy: the server checks every photo's embedded date (t
 | Overview | Counts by status, needs review, overdue, assigned to me and unassigned (each links to the filtered list); reported-vs-resolved trend for 7/30/90 days; status chart; categories; open work by priority; workload per person |
 | Issues | Table with status, category, priority, assignee, due date, reporter; filters for status, category, assignee (me / unassigned / person), priority, overdue and needs review; search; overdue rows highlighted |
 | Map | All issues on OpenStreetMap, coloured by status (urgent ringed in red), filtered by status and category; each dot opens its issue |
-| Issue detail | Photo, location map, reporter, timeline; assign (or "Assign to me"), priority and due date (internal); change status and category; add a note for the citizen; upload a resolution photo; delete (admin) |
+| Issue detail | Photo, location map, reporter, timeline; evidence (what the photo proved, why it needs review, possible duplicates) with "Mark as reviewed"; assign (or "Assign to me"), priority and due date (internal); change status and category; add a note for the citizen; upload a resolution photo; delete (admin) |
 | Everywhere | Light and dark mode (remembered per browser); works on tablets and phones |
 | Staff (admin) | List staff and admins; add with a one-time password; change role; reset password |
 

@@ -67,7 +67,7 @@ Everything arriving at the API — headers, bodies, files, EXIF, OAuth redirects
 | T6 | Forged Google sign-in | Spoofing | ID token signature, issuer, audience, expiry, nonce, verified email; signed `state`; the first link to a citizen account drops a password set before the email was proven and ends its sessions (`signin-methods.test.js`) | Depends on Google; linking by verified email means whoever controls the Google account for an email controls the CivicFix account with that email |
 | T7 | Citizen escalates to staff | Elevation | Role from database; public sign-up only creates citizens; role routes enforced server-side | — |
 | T8 | Accessing another citizen's data | Information disclosure | Reporter fields only for staff/admin; `mine` filter uses the session's user | Issue content (description, photo, location) is public by design |
-| T9 | Fake report with old or remote photo | Tampering | EXIF date ≤ 24 h, GPS ≤ 200 m, metadata required, duplicate detection, review flag | EXIF can be forged; photos without GPS pass the location check ([evidence limitations](../architecture/evidence-validation.md#known-limitations)) |
+| T9 | Fake report with old or remote photo | Tampering | EXIF date ≤ 24 h, GPS ≤ 200 m, metadata required, duplicate detection; reports with nothing to check are flagged for review with the reason; staff see whether the photo itself confirmed the location | EXIF can be forged; photos without GPS are accepted and shown as "Location unconfirmed" ([evidence limitations](../architecture/evidence-validation.md#known-limitations)) |
 | T10 | Malicious file upload | Tampering / Elevation | MIME allow-list, 10 MB, random names, strict serve pattern, `nosniff`, ExifTool timeout | MIME type is client-declared; content is not re-encoded. Images are only served, never executed |
 | T11 | Request flooding | DoS | Global and auth rate limits; body limits; ECS scaling | Limits are per instance and per IP; no WAF in front of the API |
 | T12 | SQL injection | Tampering | Sequelize parameters; validated inputs | — |
@@ -85,8 +85,7 @@ Everything arriving at the API — headers, bodies, files, EXIF, OAuth redirects
 1. **Enable branch protection on `main`** (T16) — configuration only.
 2. **Audit log for account management** (T20): record role changes, password resets and staff creation.
 3. **Reduce evidence logging** (T19): log decisions, not coordinates/EXIF.
-4. **Flag GPS-less photos for review** (T9).
-5. **HttpOnly cookie sessions for the portal** (T2), with CSRF protection.
-6. **Shared rate-limit store and a WAF** (AWS WAF on the API endpoint) before heavy public use (T1, T5, T11).
-7. **Re-encode uploaded images** (strip metadata, normalise format) after validation (T10, privacy).
-8. **Pin GitHub Actions to commit SHAs** (T15).
+4. **HttpOnly cookie sessions for the portal** (T2), with CSRF protection.
+5. **Shared rate-limit store and a WAF** (AWS WAF on the API endpoint) before heavy public use (T1, T5, T11).
+6. **Re-encode uploaded images** (normalise format) after validation (T10). Metadata is already removed.
+7. **Pin GitHub Actions to commit SHAs** (T15).

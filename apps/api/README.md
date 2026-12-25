@@ -23,6 +23,7 @@ Full setup, including a database in Docker: [Local development](../../docs/getti
 | `npm run create-staff -- --email … --name "…" --role admin` | Create or reset a staff/admin account |
 | `npm run view-users` | List accounts |
 | `npm run prune-uploads [-- --delete]` | Find / delete unreferenced photos |
+| `npm run clean-photos [-- --apply]` | Count / remove metadata in photos stored by older versions |
 | `npm run check:connection [-- <url>]` | Check a running API |
 | `npm run format` | Prettier |
 

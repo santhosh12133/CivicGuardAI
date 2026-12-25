@@ -37,6 +37,7 @@ Safety: integration tests read `TEST_DATABASE_URL` only, never `DATABASE_URL`, s
 | Unit | `rateLimiter.test.js` | Limit, `429` + `Retry-After`, per-IP buckets, window reset, separate limiter budgets |
 | Unit | `errorHandler.test.js` | 5xx message hiding in production, 4xx passthrough |
 | Unit | `authMiddleware.test.js` | Valid, missing, expired, forged and `alg=none` tokens; role checks |
+| Unit | `photoLocation.test.js` | GPS formats, hemispheres, and what counts as no position |
 | Unit | `photoDate.test.js` | Capture-date tag order, ignoring filesystem dates, 24 h / future / unknown-timezone rules |
 | Unit | `phash.test.js` | Hamming distance, similarity threshold, hashing the fixtures |
 | Unit | `dbConfig.test.js` | Connection URL vs separate values, TLS options, CA bundle, `sslmode` handling |
@@ -47,7 +48,8 @@ Safety: integration tests read `TEST_DATABASE_URL` only, never `DATABASE_URL`, s
 | Integration | `signin-methods.test.js` | Forgot/reset password, phone codes (expiry, attempts, cooldown, new accounts), Google sign-in against a fake provider with real RS256 tokens, including wrong audience, issuer, nonce, expiry and signature |
 | Integration | `issues.test.js` | Issue CRUD, validation boundaries, citizen/staff/admin/anonymous access |
 | Integration | `features.test.js` | Categories, My Reports, reporter visibility, timeline, statistics |
-| Integration | `evidence.test.js` | Metadata presence, capture-date rules, 200 m GPS check in all hemispheres, pHash duplicates, upload limits, resolution photos, removal of rejected uploads, orphan pruning |
+| Integration | `evidence.test.js` | Metadata presence, capture-date rules, 200 m GPS check in all hemispheres, pHash duplicates, upload limits, resolution photos, removal of rejected uploads, metadata removal, cleaning older photos, orphan pruning |
+| Integration | `review.test.js` | Clearing and restoring the review flag, who can see evidence, possible duplicates |
 | Integration | `schema.test.js` | Upgrading a database created by an older version |
 
 Evidence tests stamp the fixture images in `test/fixtures/` with EXIF dates and GPS at run time using ExifTool, so photo age is always relative to the current clock.
@@ -56,7 +58,7 @@ Evidence tests stamp the fixture images in `test/fixtures/` with EXIF dates and 
 
 `.github/workflows/e2e.yml` runs on every pull request. Both jobs start the real API on a fresh PostgreSQL database and seed it through the public API with `apps/api/test/e2e/seed.js` (two citizens, three issues in different categories, one with a real camera-stamped photo, and a staff note).
 
-**Admin portal** (`e2e/admin`, Playwright, Chromium): citizen and wrong-password sign-in refused; Overview statistics and links into filtered lists; issue list category/reporter columns, filters, search and needs-review; deep-link refresh; issue page reporter, photo and timeline; status, category and note updates; resolving with a resolution photo; statistics updating; adding staff with a one-time password; a staff member's restricted view and password change; role changes and password reset; deleting issues; forgot password with the emailed code (read from the API log); a session renewing itself after the access token expires (`ACCESS_TOKEN_TTL=30s`); sign-out ending the server session; account lockout after five wrong passwords; sign-out.
+**Admin portal** (`e2e/admin`, Playwright, Chromium): citizen and wrong-password sign-in refused; Overview statistics and links into filtered lists; issue list category/reporter columns, filters, search and needs-review; reviewing evidence and opening a possible duplicate; deep-link refresh; issue page reporter, photo and timeline; status, category and note updates; resolving with a resolution photo; statistics updating; adding staff with a one-time password; a staff member's restricted view and password change; role changes and password reset; deleting issues; forgot password with the emailed code (read from the API log); a session renewing itself after the access token expires (`ACCESS_TOKEN_TTL=30s`); sign-out ending the server session; account lockout after five wrong passwords; sign-out.
 
 **Android app** (`e2e/mobile`, Maestro, API 34 emulator): sign-up and browsing with category filter and issue details; My Reports with the "Your report" badge and the staff timeline; reporting an issue with a category and a gallery photo through the real evidence checks; changing password (old one refused, new one works); server-address validation; phone-number sign-in with an SMS code (a fixed test code via `TEST_OTP_PHONE`/`TEST_OTP_CODE`), creating an account by phone and signing out everywhere.
 
