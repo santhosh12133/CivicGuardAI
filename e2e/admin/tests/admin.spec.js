@@ -395,7 +395,7 @@ test('a repair is checked again: a contractor is named, the damage is back, the 
   await dialog.getByLabel('Note (optional)').fill('Slab cracked across');
   await dialog.getByRole('button', { name: 'Save visit' }).click();
   await expect(page.getByText('The damage is back: the issue is open again.')).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Timeline' })).toContainText('Checked: the damage is back. Slab cracked across');
+  await expect(page.getByRole('list', { name: 'Timeline' })).toContainText('Checked on the day of the repair: the damage is back. Slab cracked across');
   await expect(repair.getByRole('list', { name: 'Visits made' })).toContainText('from the spot');
 
   // The letter.

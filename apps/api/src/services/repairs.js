@@ -249,6 +249,7 @@ const repairStats = async ({ inRange, replacements }) => {
 module.exports = {
   RESPONSIBLE_TYPES,
   isoDate,
+  daysBetween,
   planCheck,
   planLiabilityCheck,
   startWatching,

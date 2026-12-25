@@ -87,8 +87,8 @@ const RepairsPanel = ({ repairs, onOpen }) => {
   const answers = residents.fixed + residents.notFixed;
   const visits = visited.holding + visited.failed + visited.unclear + visited.not_found;
   const facts = [
-    ["After 30 days", heldText(after30Days)],
-    ["After 90 days", heldText(after90Days)],
+    ["At the 30-day check", heldText(after30Days)],
+    ["At the 90-day check", heldText(after90Days)],
     ["Residents who answered", answers ? `${residents.fixed} of ${answers} say it is fixed` : "None yet"],
     ["Closed with a photo of the work", closures.total ? `${closures.withPhoto} of ${closures.total}` : "None closed"],
   ];

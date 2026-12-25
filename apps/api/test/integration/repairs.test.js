@@ -138,6 +138,8 @@ test('staff can ask for another look, once at a time', async () => {
 test('a repair that holds is shown to everyone, and the next visit stays planned', async () => {
   const issue = await repaired({ title: 'Broken slab' });
   await call('POST', `/api/issues/${issue.id}/support`, neighbour);
+  // The visit comes late: the public is told the real number of days.
+  await RepairCheck.update({ repaired_at: new Date(Date.now() - 62 * DAY) }, { where: { issue_id: issue.id } });
   const res = await visit(checkOf(issue, 'day_30').id, { result: 'holding', note: 'Level and dry', latitude: 12.9719, longitude: 77.5946 });
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.equal(res.body.status, 'Resolved');
@@ -149,7 +151,7 @@ test('a repair that holds is shown to everyone, and the next visit stays planned
 
   const seen = await detail(issue.id, null);
   const entry = seen.updates.at(-1);
-  assert.equal(entry.note, 'Checked after 30 days: the repair is holding. Level and dry');
+  assert.equal(entry.note, 'Checked 62 days after the repair: the repair is holding. Level and dry');
   assert.equal(entry.to_status, null);
   assert.equal((await fetch(entry.photo_url)).status, 200);
   assert.equal((await inbox(reporter))[0].body, entry.note);
@@ -165,7 +167,7 @@ test('a repair that failed opens the issue again and tells the people who follow
   assert.equal(res.body.resolved_at, null);
   assert.deepEqual(waiting(res.body), [], 'the other visit has nothing left to check');
   const entry = res.body.updates.at(-1);
-  assert.deepEqual([entry.from_status, entry.to_status, entry.note], ['Resolved', 'Open', 'Checked after 90 days: the damage is back.']);
+  assert.deepEqual([entry.from_status, entry.to_status, entry.note], ['Resolved', 'Open', 'Checked on the day of the repair: the damage is back.']);
   const [message] = await inbox(reporter);
   assert.equal(message.title, 'Reopened: Sunken trench');
   assert.equal(message.issue.status, 'Open');
@@ -345,6 +347,18 @@ test('people who reported or support an issue can say whether it is fixed', asyn
   assert.equal(checkOf(staffView, 'resident'), undefined);
   assert.deepEqual(staffView.repair_answers, { fixed: 2, not_fixed: 0 });
   assert.equal((await detail(issue.id, reporter)).my_repair_answer, true);
+});
+
+test('many people answering at the same moment do not block each other', async () => {
+  const issue = await report();
+  const crowd = await Promise.all(Array.from({ length: 24 }, () => api.createUser('citizen')));
+  for (const person of crowd) assert.equal((await call('POST', `/api/issues/${issue.id}/support`, person)).status, 200);
+  await update(issue.id, { status: 'Resolved' });
+  const startedAt = Date.now();
+  const results = await Promise.all(crowd.map((person, i) => call('POST', `/api/issues/${issue.id}/repair-answer`, person, { fixed: i % 2 === 0 })));
+  assert.deepEqual([...new Set(results.map((res) => res.status))], [200]);
+  assert.ok(Date.now() - startedAt < 5000, `took ${Date.now() - startedAt} ms`);
+  assert.deepEqual((await detail(issue.id)).repair_answers, { fixed: 12, not_fixed: 12 });
 });
 
 test('a visit answers the resident; a new repair asks again', async () => {

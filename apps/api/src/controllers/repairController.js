@@ -125,7 +125,12 @@ const planVisit = async (req, res, next) => {
 
 // ---------------------------------------------------------------- recording a visit
 
-const KIND_TEXT = { day_30: 'after 30 days', day_90: 'after 90 days' };
+// The real number of days: a "30-day check" may be made on day 62.
+const visitText = (repairedAt, failed) => {
+  const days = repairedAt ? repairs.daysBetween(repairedAt, Date.now()) : null;
+  const when = { null: '', 0: ' on the day of the repair', 1: ' 1 day after the repair' }[days] ?? ` ${days} days after the repair`;
+  return `Checked${when}: ${failed ? 'the damage is back' : 'the repair is holding'}.`;
+};
 
 /**
  * POST /api/repair-checks/:id/result { result, note, latitude, longitude, image }
@@ -190,9 +195,7 @@ const recordVisit = withUpload(async (req, res, next) => {
       if (!seen) return null;
 
       const failed = result === 'failed';
-      const when = KIND_TEXT[current.kind] ? ` ${KIND_TEXT[current.kind]}` : '';
-      const finding = failed ? `Checked${when}: the damage is back.` : `Checked${when}: the repair is holding.`;
-      const text = [finding, note].filter(Boolean).join(' ');
+      const text = [visitText(current.repaired_at, failed), note].filter(Boolean).join(' ');
       if (failed) {
         await issue.update({ status: 'Open', resolved_at: null, resolved_photo_url: null }, { transaction });
         await repairs.stopWatching(issue, { transaction });
@@ -233,7 +236,7 @@ const answerRepair = async (req, res, next) => {
     const problem = await sequelize.transaction(async (transaction) => {
       const issue = await Issue.findByPk(req.params.id, { transaction, lock: transaction.LOCK.UPDATE });
       if (!issue) return { status: 404, message: 'Issue not found' };
-      const involved = issue.user_id === userId || (await supportedAmong([issue], req.user)).has(issue.id);
+      const involved = issue.user_id === userId || (await supportedAmong([issue], req.user, { transaction })).has(issue.id);
       if (!involved) return { status: 403, message: 'Only people who reported or support this issue can answer.' };
       if (issue.status !== 'Resolved') return { status: 409, message: 'The city has not marked this report as fixed.' };
 

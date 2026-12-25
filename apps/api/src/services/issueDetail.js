@@ -4,12 +4,13 @@ const { findPossibleDuplicates } = require('./duplicates');
 const { countAnswers, findEarlierRepairs } = require('./repairs');
 
 // Which of these issues the viewer said "I see this too" about.
-const supportedAmong = async (issues, viewer) => {
+const supportedAmong = async (issues, viewer, { transaction } = {}) => {
   if (!viewer || !issues.length) return new Set();
   const rows = await IssueSupport.findAll({
     where: { user_id: viewer.userId, issue_id: issues.map((issue) => issue.id) },
     attributes: ['issue_id'],
     raw: true,
+    transaction,
   });
   return new Set(rows.map((row) => row.issue_id));
 };
