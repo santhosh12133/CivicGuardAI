@@ -53,12 +53,15 @@ name: A citizen sees the resolution photo on a fixed report and says whether it 
 - extendedWaitUntil:
     visible: "Thank you. The city team has been asked to look again."
     timeout: 30000
+- waitForAnimationToEnd
 - takeScreenshot: 07-still-there
 - tapOn:
     id: "repair-yes"
 - extendedWaitUntil:
     visible: "Thank you. The city team will also check it.*"
     timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 07-fixed
 - scrollUntilVisible:
     element: "Drain cleared and covered"
     direction: DOWN

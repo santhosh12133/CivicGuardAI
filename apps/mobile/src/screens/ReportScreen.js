@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Image,
   Linking,
@@ -160,7 +160,6 @@ const ReportScreen = ({ navigation }) => {
   const [supporting, setSupporting] = useState(null);
   // Stays the same when a failed report is sent again; see newReportId().
   const reportId = useRef(newReportId());
-  const page = useRef(null);
 
   const requestLocation = async () => {
     const { status } = await Location.requestForegroundPermissionsAsync();
@@ -248,6 +247,21 @@ const ReportScreen = ({ navigation }) => {
     } catch {
       return [];
     }
+  };
+
+  // A new message takes the button's place and pushes it down, on small screens
+  // out of sight, so scroll to it. Only once: the page must not jump later, when
+  // a photo makes it longer.
+  const page = useRef(null);
+  const shown = useRef(null);
+  const message = error || uploadStatus;
+  useEffect(() => {
+    if (!message) shown.current = null;
+  }, [message]);
+  const showMessage = () => {
+    if (shown.current === message) return;
+    shown.current = message;
+    page.current?.scrollToEnd({ animated: true });
   };
 
   const handleSubmit = async ({ checked = false } = {}) => {
@@ -524,12 +538,8 @@ const ReportScreen = ({ navigation }) => {
             ) : null}
           </Card>
 
-          {/* A new message pushes the button down, on small screens out of sight. */}
-          {error || uploadStatus ? (
-            <View
-              style={styles.messages}
-              onLayout={() => page.current?.scrollToEnd({ animated: true })}
-            >
+          {message ? (
+            <View style={styles.messages} onLayout={showMessage}>
               {error ? <Banner tone="error">{error}</Banner> : null}
               {uploadStatus ? (
                 <Banner tone="info">{`${uploadStatus}…`}</Banner>

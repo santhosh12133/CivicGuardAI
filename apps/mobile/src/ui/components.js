@@ -93,6 +93,9 @@ export const Button = ({
   const inactive = disabled || loading;
   return (
     <Pressable
+      // A new view for each look: Android kept the pressed background of the old
+      // one under the new text colour, leaving white text on light grey.
+      key={variant}
       onPress={onPress}
       disabled={inactive}
       testID={testID}

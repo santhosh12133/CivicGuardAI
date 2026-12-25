@@ -35,10 +35,15 @@ name: A citizen reports a new issue with a gallery photo
 - tapOn:
     id: "report-submit"
 - assertVisible: "Add a photo of the problem first."
+- takeScreenshot: 03-photo-first
+# To the photo buttons, so that the categories below them are in full view and
+# not half under the status bar.
 - scrollUntilVisible:
     element:
-      id: "category-streetlight"
+      id: "report-gallery"
     direction: UP
+- assertVisible:
+    id: "category-streetlight"
 - tapOn:
     id: "category-streetlight"
 - scrollUntilVisible:
