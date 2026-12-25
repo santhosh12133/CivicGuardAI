@@ -12,6 +12,22 @@ const ACTIONS = {
   REPAIR_CHECKED: 'repair.checked',
   REPAIR_CHECK_PLANNED: 'repair.check_planned',
   NOTICE_SENT: 'notice.sent',
+  NOTICE_REJECTED: 'notice.rejected',
+  HANDED_OVER: 'handover.sent',
+  HANDOVER_UPDATED: 'handover.updated',
+  HANDOVER_CONFIRMED: 'handover.confirmed',
+  HANDOVER_RETURNED: 'handover.returned',
+  CITY_EXPORTED: 'city.exported',
+  DATA_HANDED_OUT: 'data.handed_out',
+  CITY_FILE_READ: 'city.file_read',
+  CITY_DRAFT_APPROVED: 'city.draft_approved',
+  CITY_DRAFT_REJECTED: 'city.draft_rejected',
+  CITY_VISITED: 'city.visited',
+  NOTE_RULES_CHANGED: 'settings.note_rules',
+  RAIN_RECORDED: 'settings.rain',
+  RISK_LEARNED: 'risk.learned',
+  TRIAL_STARTED: 'trial.started',
+  TRIAL_FINISHED: 'trial.finished',
 };
 
 /**

@@ -15,6 +15,11 @@ process.env.GEOCODING_ENABLED = 'false';
 // Tests sign in many times from one address; one test checks the limit itself.
 process.env.AUTH_RATE_LIMIT_MAX = '100000';
 process.env.REPORTS_PER_HOUR = '100000';
+// Chance has no place in tests; one test turns it on.
+process.env.RANDOM_CHECK_ONE_IN = '0';
+delete process.env.HELPER_URL;
+delete process.env.RAIN_URL;
+delete process.env.CITY_BOUNDS;
 // Codes are recorded in the in-memory outbox instead of being sent.
 process.env.EMAIL_PROVIDER = 'log';
 process.env.SMS_PROVIDER = 'log';

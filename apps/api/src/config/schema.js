@@ -52,9 +52,13 @@ const syncSchema = () =>
  * @returns {Promise<string[]>} the "table.column" names that were added
  */
 const updateSchema = async () => {
-  await sequelize.sync();
-
   const queryInterface = sequelize.getQueryInterface();
+  // New tables first, because a new column can point to one; then the columns;
+  // and only then the indexes of tables that were there, which may need both.
+  const there = new Set((await queryInterface.showAllTables()).map((table) => (typeof table === 'string' ? table : table.tableName)));
+  const models = sequelize.modelManager.getModelsTopoSortedByForeignKey()?.reverse() || Object.values(sequelize.models);
+  for (const model of models) if (!there.has(model.getTableName())) await model.sync();
+
   const added = [];
   for (const model of Object.values(sequelize.models)) {
     const table = model.getTableName();
@@ -75,6 +79,7 @@ const updateSchema = async () => {
       added.push(`${typeof table === 'string' ? table : table.tableName}.${column}`);
     }
   }
+  await sequelize.sync();
   // Columns that became optional in later versions (Google- and phone-only
   // accounts have no password; phone-only accounts have no email).
   for (const [table, column] of RELAXED_COLUMNS) {

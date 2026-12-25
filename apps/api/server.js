@@ -66,6 +66,8 @@ const startServer = async () => {
     // this server, closes them. Otherwise some requests end in a random 502.
     server.keepAliveTimeout = 65_000;
     server.headersTimeout = 70_000;
+    // The city's file can be large and an office line slow. Node's own limit is five minutes.
+    server.requestTimeout = 30 * 60_000;
     stopOn(server, startMaintenance());
   } catch (error) {
     console.error('Failed to start server:', error.message);

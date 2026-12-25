@@ -6,8 +6,9 @@ const { sequelize } = require('../config/db');
 
 // Why it is planned. day_30, day_90: days after the repair. liability: a month
 // before the contractor stops being liable. resident: someone said the problem
-// is still there. manual: staff asked for it, e.g. after heavy rain.
-const CHECK_KINDS = ['day_30', 'day_90', 'liability', 'resident', 'manual'];
+// is still there. rain: after a day of heavy rain. random: one repair in ten,
+// so that nobody knows which ones are looked at. manual: staff asked for it.
+const CHECK_KINDS = ['day_30', 'day_90', 'liability', 'resident', 'rain', 'random', 'manual'];
 const CHECK_RESULTS = ['holding', 'failed', 'unclear', 'not_found'];
 
 const RepairCheck = sequelize.define(
@@ -32,6 +33,8 @@ const RepairCheck = sequelize.define(
     // Who had made the repair, as recorded at the visit.
     responsible_type: { type: DataTypes.STRING(12), allowNull: true },
     responsible_name: { type: DataTypes.STRING(120), allowNull: true },
+    // The new photo against the one of the finished repair (services/helper.js).
+    comparison: { type: DataTypes.JSONB, allowNull: true },
   },
   {
     tableName: 'repair_checks',

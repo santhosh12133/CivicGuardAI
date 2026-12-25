@@ -1,14 +1,17 @@
+const { randomInt } = require('crypto');
 const { Op, QueryTypes } = require('sequelize');
 const { sequelize, RepairAnswer, RepairCheck } = require('../models');
-const { CATEGORIES } = require('../constants/categories');
 
 // What happens after "Resolved": planned visits to see whether the repair
-// held, who has to act when it did not, and the letter to tell them.
+// held, and who has to act when it did not. The letters are in drafts.js.
 
 const DAY = 24 * 60 * 60 * 1000;
 const CHECK_AFTER_DAYS = { day_30: 30, day_90: 90 };
 // Look once more while the contractor still has to repair it for free.
 const BEFORE_LIABILITY_ENDS_DAYS = 30;
+// How many repairs there are for each one looked at early at random. 0: none.
+const randomOneIn = () => Number.parseInt(process.env.RANDOM_CHECK_ONE_IN ?? '', 10) >= 0 ? Number(process.env.RANDOM_CHECK_ONE_IN) : 10;
+const RANDOM_AFTER_DAYS = [3, 22]; // from 3 to 21 days after the repair
 const RESPONSIBLE_TYPES = ['contractor', 'agency', 'city'];
 const SAME_SPOT_M = 50;
 
@@ -42,6 +45,12 @@ const startWatching = async (issue, { transaction }) => {
   for (const [kind, days] of Object.entries(CHECK_AFTER_DAYS)) {
     await planCheck({ issue, kind, dueOn: addDays(issue.resolved_at, days), transaction });
   }
+  // One repair in ten is looked at early, whoever made it. Nobody can tell which.
+  const oneIn = randomOneIn();
+  if (oneIn > 0 && randomInt(oneIn) === 0) {
+    const dueOn = addDays(issue.resolved_at, randomInt(...RANDOM_AFTER_DAYS));
+    await planCheck({ issue, kind: 'random', dueOn, reason: `Picked at random: 1 repair in ${oneIn}`, transaction });
+  }
   await planLiabilityCheck(issue, { transaction });
 };
 
@@ -66,83 +75,7 @@ const responsibleFor = (issue, today = isoDate(Date.now())) => {
   };
 };
 
-const DATE_TEXT = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-const dateText = (date) => DATE_TEXT.format(new Date(date));
 const daysBetween = (from, to) => Math.round((Date.parse(isoDate(to)) - Date.parse(isoDate(from))) / DAY);
-const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
-
-/**
- * A first version of the letter to whoever has to act, for an engineer to
- * edit. Only says what the record shows.
- *
- * `failed` is the latest visit that found the damage back, if any.
- */
-const draftNotice = (issue, { failed = null, supporters = 0, today = isoDate(Date.now()) } = {}) => {
-  const party = responsibleFor(issue, today);
-  const liableContractor = party?.type === 'contractor' && party.liable !== false;
-  const kind = liableContractor ? 'contractor' : party?.type === 'agency' ? 'agency' : 'city';
-  const category = CATEGORIES.find((item) => item.id === issue.category)?.label || issue.category;
-  const place = issue.address || `${Number(issue.latitude)}, ${Number(issue.longitude)}`;
-  const to = kind === 'city' ? 'City repair crew' : party.name || (kind === 'contractor' ? '[contractor]' : '[agency]');
-
-  const subject = {
-    contractor: failed ? `Repair has failed: ${category}, ${place}` : `Repair needed: ${category}, ${place}`,
-    agency: `Request for repair: ${category}, ${place}`,
-    city: `Work order: ${category}, ${place}`,
-  }[kind];
-
-  const opening = [];
-  if (failed) opening.push(`The repair described below was visited on ${dateText(failed.checked_at)} and the damage was found again.`);
-  else opening.push('The problem described below was reported by a resident.');
-  if (kind === 'contractor') {
-    opening.push(
-      party.liable_until
-        ? `According to our record you are liable for defects in this work until ${dateText(party.liable_until)}.`
-        : 'According to our record you carried out this work. [Add the date until which the contractor is liable.]'
-    );
-  } else if (kind === 'agency') {
-    opening.push('According to our record it belongs to your organisation.');
-  } else if (party?.type === 'contractor') {
-    opening.push(`The liability of the contractor${party.name ? `, ${party.name},` : ''} ended on ${dateText(party.liable_until)}.`);
-  }
-
-  const facts = [
-    ['Problem', `${category}. ${issue.title}`],
-    ['Place', `${place}\n  https://www.google.com/maps/search/?api=1&query=${Number(issue.latitude)},${Number(issue.longitude)}`],
-    ['Reported', dateText(issue.created_at)],
-    supporters > 0 && ['Also seen by', plural(supporters, 'other resident')],
-    failed?.repaired_at && ['Repaired', dateText(failed.repaired_at)],
-    failed && [
-      'Visited',
-      dateText(failed.checked_at) +
-        (failed.repaired_at ? `, ${plural(daysBetween(failed.repaired_at, failed.checked_at), 'day')} after the repair` : ''),
-    ],
-    failed?.note && ['Found', failed.note],
-    failed?.photo_url && ['Photo of the visit', failed.photo_url],
-    issue.photo_url && ['Photo of the report', issue.photo_url],
-    ['Report number', issue.id],
-  ].filter(Boolean);
-
-  const request = {
-    contractor: 'Please inspect the place, make the repair good under your contract, and send us a dated photo when the work is done.',
-    agency: 'Please inspect the place, arrange the repair, and send us your reference number and a dated photo when the work is done.',
-    city: 'Please inspect the place, carry out the repair, and upload a dated photo when the work is done.',
-  }[kind];
-
-  const body = [
-    `To: ${to}`,
-    `Date: ${dateText(today)}`,
-    '',
-    opening.join(' '),
-    '',
-    ...facts.map(([label, value]) => `${label}: ${value}`),
-    '',
-    request,
-    '',
-    '[Name and post of the engineer]',
-  ].join('\n');
-  return { kind, to, subject, body };
-};
 
 // ---------------------------------------------------------------- the same spot
 
@@ -203,7 +136,7 @@ const countAnswers = async (issueId, { transaction } = {}) => {
 /** For the overview. `inRange(column)` is an SQL condition on a timestamp. */
 const repairStats = async ({ inRange, replacements }) => {
   const today = isoDate(Date.now());
-  const [due, upcoming, visits, answers, proof, parties] = await Promise.all([
+  const [due, upcoming, visits, answers, proof, parties, [assigned]] = await Promise.all([
     RepairCheck.count({ where: { result: null, due_on: { [Op.lte]: today } } }),
     RepairCheck.count({ where: { result: null, due_on: { [Op.gt]: today } } }),
     sequelize.query(
@@ -231,6 +164,14 @@ const repairStats = async ({ inRange, replacements }) => {
         ORDER BY COUNT(*) DESC, 2 LIMIT 10`,
       { type: QueryTypes.SELECT, replacements }
     ),
+    // From the report to the first person it was given to. Who that was is only in the audit log.
+    sequelize.query(
+      `SELECT COUNT(*) AS n, percentile_cont(0.5) WITHIN GROUP (ORDER BY hours) AS median FROM (
+         SELECT EXTRACT(EPOCH FROM MIN(a.created_at) - i.created_at) / 3600 AS hours FROM issues i JOIN audit_log a ON a.target_id = i.id::text
+          WHERE a.action = 'issue.triaged' AND a.target_type = 'issue' AND a.details #>> '{assigned_to,to}' IS NOT NULL AND ${inRange('i.created_at')}
+          GROUP BY i.id) first`,
+      { type: QueryTypes.SELECT, replacements }
+    ),
   ]);
   const count = (result, kinds) =>
     visits.filter((row) => row.result === result && (!kinds || kinds.includes(row.kind))).reduce((sum, row) => sum + Number(row.n), 0);
@@ -242,6 +183,7 @@ const repairStats = async ({ inRange, replacements }) => {
     after90Days: { holding: count('holding', ['day_90']), failed: count('failed', ['day_90']) },
     residents: { fixed: Number(answers[0].fixed), notFixed: Number(answers[0].not_fixed) },
     closures: { total: Number(proof[0].total), withPhoto: Number(proof[0].with_photo) },
+    assigned: { total: Number(assigned.n), medianHours: assigned.median === null ? null : Math.round(assigned.median * 10) / 10 },
     byResponsible: parties.map((row) => ({ type: row.type, name: row.name, holding: Number(row.holding), failed: Number(row.failed) })),
   };
 };
@@ -255,7 +197,6 @@ module.exports = {
   startWatching,
   stopWatching,
   responsibleFor,
-  draftNotice,
   findEarlierRepairs,
   countEarlierReports,
   countAnswers,

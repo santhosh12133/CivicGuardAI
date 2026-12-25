@@ -1,7 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 require('../helpers/env');
-const { draftNotice, responsibleFor } = require('../../src/services/repairs');
+const { draftNotice } = require('../../src/services/drafts');
+const { responsibleFor } = require('../../src/services/repairs');
 
 // The letter to whoever has to act says only what the record shows.
 

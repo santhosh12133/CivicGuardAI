@@ -30,6 +30,12 @@ const Photo = sequelize.define(
       type: DataTypes.BLOB,
       allowNull: true,
     },
+    // When faces and number plates were looked for and hidden. Null: not yet,
+    // because the helper service was not there; done later by maintenance.
+    hidden_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
   },
   {
     tableName: 'photos',

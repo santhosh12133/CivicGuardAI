@@ -7,6 +7,10 @@ const { PHOTO_NOT_PROCESSED, storeUpload } = require('../services/uploads');
 const { issueDetail, serializeCheck, supportedAmong } = require('../services/issueDetail');
 const { notifyFollowers, notifyNotFixed } = require('../services/notifications');
 const repairs = require('../services/repairs');
+const { draftNotice } = require('../services/drafts');
+const { compareLater, compareStored } = require('../services/comparisons');
+const { urgencyLater } = require('../services/urgency');
+const helper = require('../services/helper');
 const audit = require('../services/audit');
 
 // Answers the request itself and returns true when something is wrong.
@@ -168,6 +172,8 @@ const recordVisit = withUpload(async (req, res, next) => {
       : null;
 
     const actorId = req.user.userId;
+    // The finished repair, or the damage as it was reported: what the new photo is compared with.
+    const olderUrl = check.issue.resolved_photo_url || check.issue.photo_url;
     const problem = await sequelize.transaction(async (transaction) => {
       const issue = await Issue.findByPk(check.issue_id, { transaction, lock: transaction.LOCK.UPDATE });
       const current = issue && (await RepairCheck.findByPk(check.id, { transaction }));
@@ -219,6 +225,8 @@ const recordVisit = withUpload(async (req, res, next) => {
     });
     if (problem) return res.status(problem.status).json({ message: problem.message });
     req.photoInUse = true;
+    if (photoUrl && olderUrl) compareLater({ checkId: check.id, issueId: check.issue_id, olderUrl, newerUrl: photoUrl });
+    await urgencyLater(check.issue_id);
     return res.json(await issueDetail(check.issue_id, req.user));
   } catch (error) {
     return next(error);
@@ -278,26 +286,46 @@ const getNotice = async (req, res, next) => {
       order: [['checked_at', 'DESC']],
     });
     const failed = issue.status !== 'Resolved' && last?.result === 'failed' ? last : null;
-    return res.json(repairs.draftNotice(issue, { failed, supporters: issue.support_count }));
+    return res.json(draftNotice(issue, { failed, supporters: issue.support_count, lang: req.query.lang || 'en' }));
   } catch (error) {
     return next(error);
   }
 };
 
-// POST /api/issues/:id/notice { kind, to, text }: records that it was sent. CivicFix does not send it.
+// POST /api/issues/:id/notice { kind, to, text, decision, reason }: records that it was sent, or why
+// the draft was rejected. CivicFix does not send it.
 const recordNotice = async (req, res, next) => {
   try {
     if (invalid(req, res)) return undefined;
     const issue = await Issue.findByPk(req.params.id, { attributes: ['id', 'title'] });
     if (!issue) return res.status(404).json({ message: 'Issue not found' });
     const { kind, to, text } = req.body;
-    await audit.record(audit.ACTIONS.NOTICE_SENT, {
-      actorId: req.user.userId, target: issueTarget(issue), details: { kind, to: to.trim(), text },
+    const rejected = req.body.decision === 'rejected';
+    const reason = (req.body.reason || '').trim();
+    if (rejected && !reason) return res.status(400).json({ message: 'Say why the draft is rejected.' });
+    await audit.record(rejected ? audit.ACTIONS.NOTICE_REJECTED : audit.ACTIONS.NOTICE_SENT, {
+      actorId: req.user.userId, target: issueTarget(issue), details: { kind, to: to.trim(), ...(rejected ? { reason } : { text, ...(reason && { reason }) }) },
     });
-    return res.status(201).json({ message: 'Recorded as sent.' });
+    return res.status(201).json({ message: rejected ? 'Recorded as rejected.' : 'Recorded as sent.' });
   } catch (error) {
     return next(error);
   }
 };
 
-module.exports = { STATES, listChecks, countChecks, listParties, planVisit, recordVisit, answerRepair, getNotice, recordNotice };
+// ---------------------------------------------------------------- two photos of one place
+
+// POST /api/issues/compare-photos { older, newer }: photo URLs of this server
+const comparePhotos = async (req, res, next) => {
+  try {
+    if (invalid(req, res)) return undefined;
+    if (!helper.isSetUp()) return res.status(503).json({ message: 'Comparing photos is not set up on this server.' });
+    const comparison = await compareStored(req.body.older, req.body.newer);
+    if (!comparison) return res.status(404).json({ message: 'One of the photos is not stored here.' });
+    return res.json(comparison);
+  } catch (error) {
+    if (error instanceof helper.HelperError) return res.status(503).json({ message: 'The photos could not be compared right now. Please look at them yourself.' });
+    return next(error);
+  }
+};
+
+module.exports = { comparePhotos, STATES, listChecks, countChecks, listParties, planVisit, recordVisit, answerRepair, getNotice, recordNotice };

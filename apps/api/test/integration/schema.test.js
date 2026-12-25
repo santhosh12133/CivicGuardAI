@@ -54,6 +54,16 @@ test('syncSchema adds the new columns and tables to an older database', async ()
   assert.deepEqual(rows, [{ title: 'Old report', category: 'other', user_id: null }]);
 });
 
+test('a later version can add an index on a column that the table still lacks', async () => {
+  await sequelize.query('DROP TABLE handovers');
+  await sequelize.query('ALTER TABLE city_records DROP COLUMN handed_over, DROP COLUMN visited_at'); // takes their index along
+  const indexes = async () => (await sequelize.query("SELECT indexname FROM pg_indexes WHERE tablename = 'city_records'"))[0].map((row) => row.indexname);
+  assert.ok(!(await indexes()).includes('city_records_waiting'));
+  assert.deepEqual((await syncSchema()).sort(), ['city_records.handed_over', 'city_records.visited_at']);
+  assert.ok((await indexes()).includes('city_records_waiting'));
+  assert.deepEqual(await syncSchema(), []);
+});
+
 test('issues resolved or reopened by a version without resolved_at are put right at the next start', async () => {
   const insert = (id, status, resolvedAt) =>
     sequelize.query(

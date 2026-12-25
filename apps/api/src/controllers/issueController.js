@@ -1,6 +1,6 @@
 const { validationResult } = require('express-validator');
 const { Op, fn, col, QueryTypes, UniqueConstraintError } = require('sequelize');
-const { Issue, IssueUpdate, IssueSupport, RepairCheck, User, sequelize, statuses, PRIORITIES } = require('../models');
+const { Handover, Issue, IssueUpdate, IssueSupport, RepairCheck, User, sequelize, statuses, PRIORITIES } = require('../models');
 const { CATEGORIES, CATEGORY_IDS, DEFAULT_CATEGORY } = require('../constants/categories');
 const {
   STAFF_ROLES,
@@ -11,7 +11,7 @@ const {
 } = require('../utils/serializeIssue');
 const { reverseGeocode } = require('../utils/geocoding');
 const { toCsvRow, CSV_BOM } = require('../utils/csv');
-const { deletePhotos } = require('../utils/photoStore');
+const { deleteUnusedPhotos } = require('../services/photoUses');
 const { withUpload } = require('../middleware/upload');
 const { PHOTO_NOT_PROCESSED, storeUpload } = require('../services/uploads');
 const { issueDetail, supportedAmong } = require('../services/issueDetail');
@@ -19,6 +19,8 @@ const { REVIEW_REASONS, checkPhoto } = require('../services/evidence');
 const { hasSimilarPhoto, findNearby } = require('../services/duplicates');
 const { MAX_UNPAGED, buildWhere, orderFor, overdueWhere } = require('../services/issueQuery');
 const { notifyFollowers, notifyAssignee } = require('../services/notifications');
+const { urgencyLater } = require('../services/urgency');
+const { Refusal } = require('../utils/requests');
 const repairs = require('../services/repairs');
 const audit = require('../services/audit');
 
@@ -125,6 +127,7 @@ const createIssue = withUpload(async (req, res, next) => {
       throw error;
     }
     req.photoInUse = true;
+    await urgencyLater(issue.id);
 
     return res.status(201).json(await issueDetail(issue.id, req.user));
   } catch (error) {
@@ -328,6 +331,7 @@ const setSupport = (wanted) => async (req, res, next) => {
       await Issue.update({ support_count: count }, { where: { id: issue.id }, transaction });
       return count;
     });
+    await urgencyLater(req.params.id);
     return res.json({ support_count: supportCount, supported_by_me: wanted });
   } catch (error) {
     return next(error);
@@ -659,6 +663,12 @@ const updateIssue = withUpload(async (req, res, next) => {
       // Record what citizens should see in the timeline. Replaced photos are kept
       // because earlier timeline entries still show them.
       const statusChanged = updates.status !== undefined && updates.status !== previousStatus;
+      if (statusChanged && updates.status === 'Resolved') {
+        const handover = await Handover.findOne({ where: { issue_id: issue.id, outcome: null }, transaction });
+        if (handover) {
+          throw new Refusal(409, `${handover.agency} has this issue. Record their confirmation with a photo, or that they sent it back.`);
+        }
+      }
       const triageBefore = Object.fromEntries(Object.keys(triage).map((field) => [field, issue[field]]));
       if (statusChanged && updates.status === 'Resolved') updates.resolved_at = new Date();
       if (statusChanged && previousStatus === 'Resolved') {
@@ -699,9 +709,11 @@ const updateIssue = withUpload(async (req, res, next) => {
       await recordTriage(issue, { before: triageBefore, after: triage, actorId: req.user.userId, transaction });
     });
     req.photoInUse = true;
+    await urgencyLater(issue.id);
 
     return res.json(await issueDetail(issue.id, req.user));
   } catch (error) {
+    if (error instanceof Refusal) return res.status(error.refusal).json({ message: error.message });
     return next(error);
   }
 });
@@ -738,12 +750,10 @@ const deleteIssue = async (req, res, next) => {
       return res.status(404).json({ message: 'Issue not found' });
     }
 
-    const timelinePhotos = (await IssueUpdate.findAll({ where: { issue_id: id }, attributes: ['photo_url'], raw: true }))
-      .map((update) => update.photo_url)
-      .filter(Boolean);
-    const visitPhotos = (await RepairCheck.findAll({ where: { issue_id: id }, attributes: ['photo_url'], raw: true }))
-      .map((visit) => visit.photo_url)
-      .filter(Boolean);
+    const photos = [issue.photo_url, issue.resolved_photo_url];
+    for (const model of [IssueUpdate, RepairCheck, Handover]) {
+      photos.push(...(await model.findAll({ where: { issue_id: id }, attributes: ['photo_url'], raw: true })).map((row) => row.photo_url));
+    }
     await sequelize.transaction(async (transaction) => {
       await IssueUpdate.destroy({ where: { issue_id: id }, transaction });
       await issue.destroy({ transaction });
@@ -754,8 +764,7 @@ const deleteIssue = async (req, res, next) => {
         transaction,
       });
     });
-    // The issue's photos are no longer reachable from anywhere; free the space.
-    await deletePhotos(issue.photo_url, issue.resolved_photo_url, ...timelinePhotos, ...visitPhotos).catch((error) =>
+    await deleteUnusedPhotos(photos).catch((error) =>
       console.warn('Could not remove photos of deleted issue:', error.message)
     );
 

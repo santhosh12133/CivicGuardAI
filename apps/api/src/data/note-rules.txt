@@ -1,0 +1,389 @@
+# How CivicFix reads the closing notes in the city's files.
+#
+# Under each heading: one phrase per line. Capitals and punctuation don't count,
+# and small spelling mistakes in long words are forgiven.
+#   *     any letters:        upload*   also finds "uploaded"
+#   ...   up to 5 words:      not ... resolved   also finds "not yet been resolved"
+#
+# A note can match several headings. The first one below then decides.
+# A line that starts with # is a remark.
+
+[Not our area]
+belongs to
+belong to
+belongs
+belings to
+comes under
+come under
+comes to
+comes in
+pertain* to
+pertaning to
+related to
+relates to
+do not reassign
+not our ward
+not our area
+not our zone
+not our limit*
+not my limit*
+not ... our jurisdiction
+not ... our ward
+not ... ward limit*
+not ... ward limits
+out of ward
+out of bbmp
+out of gba
+out of limit*
+handed over to
+not handed over
+not maintain* by
+not ... maintain* by bbmp
+not maintaining by bbmp
+not ... rajakaluve
+not ... rajkaluve
+not swd
+forwarded to
+has been forwarded
+send to ward
+contact bda
+contact bescom
+contact bwssb
+contact the bwssb
+contact concern*
+contact ward engineer
+contact major road*
+inform* to concern*
+intimat* to
+ward complaint
+ward drain complaint
+ward no
+ward number
+this comes
+private layout
+private property
+private road
+other ward
+other zone
+zone complaint
+division
+* city corporation
+panchayat* limit*
+panchyat* limit*
+should be taken by
+is to be taken by
+ಸೇರಿರುವುದರಿಂದ
+ಸೇರಿದ್ದರಿಂದ
+ಸೇರಿದ್ದು
+ಸೇರಲ್ಲ
+ಒಳಪಡುವುದಿಲ್ಲ
+ಒಳಪಡುತ್ತದೆ
+ಒಳಪಟ್ಟಿರು*
+ವ್ಯಾಪ್ತಿಗೆ ಬರು*
+ಬರೋದಿಲ್ಲ
+ನಮಗೆ ಬರುವುದಿಲ್ಲ
+ನನಗೆ ಬರುವುದಿಲ್ಲ
+ಪಾಲಿಕೆಗೆ ಬರುತ್ತದೆ
+ಸಂಬಂಧಪಟ್ಟಿರು*
+ಸಂಬಂಧಿಸಿರು*
+ಸಂಬಂಧ ಪಡುತ್ತದೆ
+ಸಂಪರ್ಕಿಸಲು
+ಸಂಪರ್ಕಿಸಿ
+ಸಂಪರ್ಕಿಸತಕ್ಕದ್ದು
+*ಸಂರಕ್ಷಣಾಧಿಕಾರಿ*
+1926 ... ಕರೆ*
+1826 ... ಸಂಪರ್ಕಿಸ*
+
+[Cannot act]
+upload* ... image*
+upload* ... photo*
+upload* ... location
+upload* ... pic*
+reupload*
+photo* ... not
+image* ... not
+improper
+insufficient
+incomplete address
+request letter
+gundi gamana
+attach photo*
+attach pic*
+send pic*
+send photo*
+share ... location
+location ... not
+not ... find ... location
+not ... locat*
+no ... location
+proper location
+proper address
+address ... not
+address ... vague
+not mention*
+not ... mentioned
+not written clearly
+not properly registered
+no proper complaint
+no complaint on
+wrong number
+number ... wrong
+wrong location
+wrong address
+not ... reachable
+not reachab*
+not respond*
+not response
+no response
+not answer*
+didn t answer*
+not ... answer*
+call* not
+not ... connect*
+phone ... not
+phone takitala
+switched off
+number does not work*
+unable to attend
+unable reach
+unable to reach
+could not be repaired
+car parked
+car parking
+vehicles are parked
+car park*
+due to ... parking
+duplicate*
+duble entry
+double entry
+repeat*
+same as
+fix pothole app
+not a street light complaint
+no light to repair
+not relevant
+non relevant
+n a
+na
+ಸಲ್ಲಿಸಿದಲ್ಲಿ
+ಸಲ್ಲಿಸಿದ್ದಲ್ಲಿ
+ಮನವಿ ... ಸಲ್ಲಿಸ*
+ಅರ್ಜಿ ... ಸಲ್ಲಿಸ*
+ನೀಡಿದಲ್ಲಿ
+ನೀಡಿದ್ದಲ್ಲಿ
+ಮಾಡಿದಲ್ಲಿ
+ನಮೂದಿಸಿದಲ್ಲಿ
+ಲಿಖಿತ*
+ಖುದ್ದಾಗಿ ಕಚೇರಿ*
+ಅಪ್‌ಲೋಡ್
+ಅಪ್ಲೋಡ್
+ರಿಸೀವ್ ಮಾಡುತ್ತಿಲ್ಲ
+ಸಂಪರ್ಕವಾಗುತ್ತಿಲ್ಲ
+ಸ್ವಿಚ್ ಆಫ್
+ಯಾವುದೇ ಪ್ರತಿಕ್ರಿಯೆ
+ಕೋರ್ಟ್*
+ತೆಗೆಯಲು ಬರುವುದಿಲ್ಲ
+
+[Work still to do]
+will
+vl
+wil
+well be
+it ll
+shall be
+to be
+going to
+soon
+shortly
+shorty
+asap
+as early as possible
+as soon as possible
+in progress
+in process
+in proc*
+is on progress
+under progress
+under process
+under tender*
+work ... process
+on going
+ongoing
+going on
+progress
+processing
+working on it
+wip
+clearing
+underway
+pending
+delay*
+initiat*
+tender*
+grant*
+next budget
+upcoming
+coming days
+in the budget
+budgetary
+when ... available
+availability of
+action plan
+working plan
+long term
+proposal*
+propasal
+estimate*
+approval
+sanctioned
+indent
+work order
+workorder
+survey
+require*
+requirement
+request for
+fitting request
+light request
+new fitting need*
+under priority
+on priority
+noted
+accepted
+considered
+not ... resolved
+not ... solved
+not ... cleared
+not ... attended
+not ... completed
+not ... repaired
+not yet
+attending
+work start*
+works start*
+work started
+started
+work taken
+works taken
+work is taken
+work has taken
+work has been taken
+road work taken
+spot inspection done
+wait
+within ... days
+week
+*ಲಾಗುವುದು
+*ಲಾಗುವದು
+*ಳ್ಳಾಗುವುದು
+*ಲಾಗುತ್ತದೆ
+*ಸುವುದಾಗಿ
+ಕೈಗೊಳ್ಳುತ್ತ*
+ಅನುದಾನ*
+ಪ್ರಗತಿ*
+ಟೆಂಡರ್*
+ಚಾಲ್ತಿಯಲ್ಲಿ*
+ನಡೆಯುತ್ತಿದೆ
+ಮುಂದಿನ ದಿನಗಳಲ್ಲಿ
+
+[Work done]
+resolved
+resolve
+resalove*
+resalve*
+resolv*
+redaloved
+*aloved
+*alovved
+reslov*
+resold
+reosld
+solved
+salved
+attended
+attend
+attended*
+*attended
+attened
+antend*
+atend*
+attenede
+cleared
+clear
+completed
+complete
+rectif*
+rectified
+repaired
+repair done
+fixed
+filled
+filling done
+done
+desilted
+desilt* completed
+desilt* is completed
+drine de silt
+closed as per citizen
+citizen ... closed
+cleaned
+silt cleared
+replaced
+installed
+provided
+laid
+layed
+slabs closed
+slabs placed
+removed
+restored
+patch work
+wet mix
+wetmix
+cold tar
+finished
+carried out
+constructed
+per citizen
+fulfilled
+full filled
+action taken
+necessary action done
+improved
+asphalted
+ನಿರ್ವಹಿಸಲಾಗಿದೆ
+ನಿರ್ವಹಿಸಿದೆ
+ನಿರ್ಮಿಸಲಾಗಿದೆ
+ಪರಿಹರಿಸ*
+ನಿವಾರಿಸ*
+ಬಗೆಹರಿ*
+ಬಗೆ ಅರಿ*
+ಸರಿಪಡಿಸ*
+ತೆರವುಗೊಳಿಸಲಾಗಿದೆ
+ತೆರವು ಮಾಡ*
+ತೆರುವು ಮಾಡ*
+ತೆಗೆಯಲಾಗಿದೆ
+ತೆಗೆಯಲಾಗಿರು*
+ಸ್ವಚ್ಛಗೊಳ*
+ಸ್ವಚ್ಛ ಗೊಳ*
+ಪೂರ್ಣಗೊ*
+ದುರಸ್ತಿ*
+ಕ್ರಮ ವಹಿಸಲಾಗಿದೆ
+ಅಟೆಂಡ್*
+ಅಟೆಂಡೆ
+ಕ್ಲಿಯರ್
+ಕ್ಲೀಯರ್
+ಹಾಜರಾಗಿ
+
+[Agencies]
+# name = how the notes write it. Found anywhere in the note.
+BDA = bda, b d a, bangalore development authority, ಬಿಡಿಎ, ಬಿ ಡಿ ಎ
+BWSSB = bwssb, bwss*, bssb, basssb, bessb, water board, ಬಿಡಬ್ಲ್ಯೂಎಸ್*, ಬಿಡಬ್ಲೂಎಸ್*, ಜಲಮಂಡಳಿ
+Major roads wing = major road*, road infrastructure
+BESCOM = bescom, keb, ಬೆಸ್ಕಾಂ
+Panchayat or town = panchay*, panchya*, gram panchayat, town municipal*, cmc, tmc, ಪಂಚಾಯ*
+Highway or metro = nhai, nh, national highway*, metro, bmrcl, krdcl, kride, k ride, railway*, ಮೆಟ್ರೋ
+Storm drain wing = swd, storm water*, rajakaluve, rajkaluve, ರಾಜಕಾಲುವೆ
+B-SMILE = b smile, bsmile
+Waste management = swm, bswml, ಘನ ತ್ಯಾಜ್ಯ
+Forest or horticulture = horticulture, forest, ಅರಣ್ಯ, ಸಂರಕ್ಷಣಾಧಿಕಾರಿ*

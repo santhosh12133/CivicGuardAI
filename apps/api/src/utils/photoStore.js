@@ -31,8 +31,8 @@ const photoNameFromUrl = (url) => {
 };
 
 /** Stores a processed photo (see services/photoProcessing.js) as a JPEG. */
-const savePhoto = async ({ name, data, thumb }) => {
-  await Photo.upsert({ name, mime_type: 'image/jpeg', size: data.length, data, thumb });
+const savePhoto = async ({ name, data, thumb, hiddenAt = null }) => {
+  await Photo.upsert({ name, mime_type: 'image/jpeg', size: data.length, data, thumb, hidden_at: hiddenAt });
   return name;
 };
 

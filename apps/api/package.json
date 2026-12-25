@@ -1,6 +1,6 @@
 {
   "name": "civicfix-api",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "CivicFix backend service",
   "main": "server.js",
   "scripts": {
@@ -15,7 +15,8 @@
     "create-staff": "node scripts/create-staff-user.js",
     "view-users": "node scripts/view-users.js",
     "prune-uploads": "node scripts/prune-orphan-uploads.js",
-    "clean-photos": "node scripts/clean-photo-metadata.js"
+    "clean-photos": "node scripts/clean-photo-metadata.js",
+    "hand-over-data": "node scripts/hand-over-data.js"
   },
   "keywords": [],
   "author": "",

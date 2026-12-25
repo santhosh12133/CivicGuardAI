@@ -158,6 +158,26 @@ const Issue = sequelize.define(
       type: DataTypes.DATEONLY,
       allowNull: true,
     },
+    // How likely the same problem is reported there again within 90 days of the
+    // repair (services/risk.js), 0 to 1, and why. Staff only.
+    risk: {
+      type: DataTypes.REAL,
+      allowNull: true,
+    },
+    risk_reasons: {
+      type: DataTypes.JSONB,
+      allowNull: true,
+    },
+    // How urgent it looks from what is known, 0 to 100, and why
+    // (services/urgency.js). Staff set the priority; this only suggests. Staff only.
+    urgency: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    urgency_reasons: {
+      type: DataTypes.JSONB,
+      allowNull: true,
+    },
   },
   {
     tableName: 'issues',

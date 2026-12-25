@@ -472,6 +472,7 @@ test('the overview counts visits, proof and what each contractor made', async ()
     after90Days: { holding: 0, failed: 1 },
     residents: { fixed: 1, notFixed: 0 },
     closures: { total: 2, withPhoto: 0 },
+    assigned: { total: 0, medianHours: null },
     byResponsible: [{ type: 'contractor', name: 'Roadworks Ltd', holding: 2, failed: 1 }],
   });
   const past = await call('GET', '/api/issues/stats?from=2020-01-01&to=2020-01-31', staff);

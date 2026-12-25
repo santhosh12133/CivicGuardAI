@@ -6,7 +6,7 @@ const STAFF_ROLES = ['staff', 'admin'];
 const STAFF_ONLY_FIELDS = [
   'priority', 'assigned_to', 'assignee', 'due_date', 'reporter', 'user_id',
   'review_reasons', 'evidence', 'reviewed_by', 'reviewed_at', 'reviewer',
-  'responsible_type', 'responsible_name', 'liable_until',
+  'responsible_type', 'responsible_name', 'liable_until', 'risk', 'risk_reasons', 'urgency', 'urgency_reasons',
 ];
 const isStaff = (viewer) => Boolean(viewer && STAFF_ROLES.includes(viewer.role));
 

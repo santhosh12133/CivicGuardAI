@@ -18,7 +18,10 @@ const {
   updateIssue,
   deleteIssue,
 } = require('../controllers/issueController');
-const { planVisit, answerRepair, getNotice, recordNotice } = require('../controllers/repairController');
+const { planVisit, answerRepair, getNotice, recordNotice, comparePhotos } = require('../controllers/repairController');
+const { handOver, updateHandover, confirmHandover, returnHandover } = require('../controllers/handoverController');
+const { LANGUAGES } = require('../services/drafts');
+const { handoverFields, answerFields } = require('./cityRoutes');
 const {
   requireAuth,
   identifyUser,
@@ -166,7 +169,14 @@ router.post(
   body('reason').optional({ nullable: true }).isString().isLength({ max: 200 }).withMessage('Reason must be 200 characters or fewer'),
   planVisit
 );
-router.get('/:id/notice', requireAuth, authorizeRoles('staff', 'admin'), issueIdValidation, getNotice);
+router.get(
+  '/:id/notice',
+  requireAuth,
+  authorizeRoles('staff', 'admin'),
+  issueIdValidation,
+  query('lang').optional().isIn(LANGUAGES).withMessage(`lang must be one of: ${LANGUAGES.join(', ')}`),
+  getNotice
+);
 router.post(
   '/:id/notice',
   requireAuth,
@@ -175,7 +185,22 @@ router.post(
   body('kind').isIn(['contractor', 'agency', 'city']).withMessage('Unknown kind of notice'),
   body('to').isString().trim().isLength({ min: 1, max: 120 }).withMessage('Say who it was sent to (up to 120 characters)'),
   body('text').isString().trim().isLength({ min: 1, max: 5000 }).withMessage('The notice must have 1 to 5000 characters'),
+  body('decision').optional().isIn(['approved', 'rejected']).withMessage('decision must be approved or rejected'),
+  body('reason').optional({ nullable: true }).isString().isLength({ max: 500 }).withMessage('The reason must be 500 characters or fewer'),
   recordNotice
+);
+
+// Issues that another agency has to repair.
+const staffOnly = [requireAuth, authorizeRoles('staff', 'admin')];
+router.post('/:id/handover', ...staffOnly, issueIdValidation, ...handoverFields, handOver);
+router.put('/:id/handover', ...staffOnly, issueIdValidation, ...answerFields, updateHandover);
+router.post('/:id/handover/confirm', ...staffOnly, upload.single('image'), issueIdValidation, ...answerFields, confirmHandover);
+router.post('/:id/handover/return', ...staffOnly, issueIdValidation, ...answerFields, returnHandover);
+router.post(
+  '/compare-photos',
+  ...staffOnly,
+  body(['older', 'newer']).isString().isLength({ min: 1, max: 500 }).withMessage('older and newer must be photo addresses'),
+  comparePhotos
 );
 router.put(
   '/:id',

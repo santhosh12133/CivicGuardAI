@@ -5,7 +5,7 @@ const {
 } = require('../models');
 const otp = require('../services/otp');
 const audit = require('../services/audit');
-const { deletePhotos } = require('../utils/photoStore');
+const { deleteUnusedPhotos } = require('../services/photoUses');
 
 // ---------------------------------------------------------------- my data
 
@@ -172,7 +172,7 @@ const deleteAccount = async (req, res, next) => {
       });
     });
 
-    await deletePhotos(...photoUrls).catch((error) => console.warn('Could not remove photos of a deleted account:', error.message));
+    await deleteUnusedPhotos(photoUrls).catch((error) => console.warn('Could not remove photos of a deleted account:', error.message));
     return res.json({ message: 'Your account has been deleted.' });
   } catch (error) {
     return next(error);

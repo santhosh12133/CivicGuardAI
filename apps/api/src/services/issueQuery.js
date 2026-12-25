@@ -30,9 +30,10 @@ const SORTS = {
   supported: [['support_count', 'DESC'], ['created_at', 'DESC'], ['id', 'DESC']],
   // Staff only.
   priority: [[literal(PRIORITY_RANK), 'DESC'], ['created_at', 'ASC'], ['id', 'ASC']],
+  urgency: [[literal('"Issue"."urgency" DESC NULLS LAST')], ['created_at', 'ASC'], ['id', 'ASC']],
   due: [[literal('"Issue"."due_date" ASC NULLS LAST')], ['created_at', 'ASC'], ['id', 'ASC']],
 };
-const STAFF_SORTS = ['priority', 'due'];
+const STAFF_SORTS = ['priority', 'urgency', 'due'];
 
 const escapeLike = (text) => text.replace(/[\\%_]/g, '\\$&');
 
