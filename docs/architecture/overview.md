@@ -9,7 +9,7 @@ flowchart LR
     admin["Admin portal<br/>(React + Vite, static)<br/>staff and admins"]
   end
 
-  subgraph API["CivicFix API (Node.js 18 + Express)"]
+  subgraph API["CivicFix API (Node.js 24 + Express)"]
     routes["/api/auth · /api/issues<br/>/uploads/:name · /health"]
     mw["CORS · security headers · rate limits<br/>JWT + session check · role checks"]
     evidence["Evidence checks<br/>EXIF date + GPS · pHash"]

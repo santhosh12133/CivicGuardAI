@@ -3,7 +3,7 @@
 ```text
 CivicGuardAI/
 ├── apps/
-│   ├── api/                 API: Node.js 18, Express, Sequelize, PostgreSQL
+│   ├── api/                 API: Node.js 24, Express, Sequelize, PostgreSQL
 │   │   ├── server.js        Entry point
 │   │   ├── src/             Application code (see below)
 │   │   ├── scripts/         Maintenance commands (create-staff, prune-uploads, …)
