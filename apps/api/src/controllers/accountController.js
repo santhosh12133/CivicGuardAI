@@ -1,5 +1,5 @@
 const bcrypt = require('bcryptjs');
-const { Op } = require('sequelize');
+const { Op, literal } = require('sequelize');
 const {
   Issue, IssueSupport, IssueUpdate, Notification, OtpCode, Session, User, sequelize,
 } = require('../models');
@@ -95,6 +95,12 @@ const downloadExport = async (req, res, next) => {
 
 // ---------------------------------------------------------------- delete my account
 
+// The timeline holds nothing but the report itself. A reopened report is
+// "Open" again, yet the city has worked on it.
+const NOTHING_HAPPENED = literal(`NOT EXISTS (
+  SELECT 1 FROM issue_updates u WHERE u.issue_id = "Issue"."id"
+     AND (u.from_status IS NOT NULL OR u.note IS NOT NULL OR u.photo_url IS NOT NULL))`);
+
 /**
  * DELETE /api/account { password } or, for accounts without one, { confirm: "DELETE" }
  *
@@ -122,7 +128,9 @@ const deleteAccount = async (req, res, next) => {
       if (deleteReports === true) {
         const unstarted = await Issue.findAll({
           // Others rely on a report they support, so those stay as well.
-          where: { user_id: user.id, status: 'Open', assigned_to: null, support_count: 0 },
+          where: {
+            user_id: user.id, status: 'Open', assigned_to: null, support_count: 0, [Op.and]: [NOTHING_HAPPENED],
+          },
           attributes: ['id', 'photo_url'],
           transaction,
           lock: transaction.LOCK.UPDATE,

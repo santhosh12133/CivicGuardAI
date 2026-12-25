@@ -155,7 +155,7 @@ Temporary passwords are shown once; the person should change them after signing 
 | `GET /api/account/export/:code` | | The file, or `410` if the link was used or has expired |
 | `DELETE /api/account` | `{ password }`, or `{ confirm: "DELETE" }` for accounts without a password; optional `delete_reports: true` | `{ message }`. `400` for a wrong password, `403` for staff and admins |
 
-Deleting an account removes the person with their sign-ins, notifications, supports and codes. Their reports stay, without a reporter. With `delete_reports: true`, reports that are still `Open`, assigned to nobody and supported by nobody are deleted too, with their photos.
+Deleting an account removes the person with their sign-ins, notifications, supports and codes. Their reports stay, without a reporter. With `delete_reports: true`, reports the city has not acted on yet (still `Open`, never updated by staff, assigned to nobody and supported by nobody) are deleted too, with their photos.
 
 ## 4. Issue endpoints
 

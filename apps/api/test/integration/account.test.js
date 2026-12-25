@@ -135,14 +135,20 @@ test('with delete_reports, only reports that nobody has started on or supports a
   const started = await report(asha, 'Started');
   const assigned = await report(asha, 'Assigned');
   const supported = await report(asha, 'Supported');
+  const reopened = await report(asha, 'Reopened');
+  const answered = await report(asha, 'Answered');
   await update(staff, started.id, { status: 'In Progress' });
+  // Open again, but with a history that others rely on.
+  await update(staff, reopened.id, { status: 'Resolved' });
+  await update(staff, reopened.id, { status: 'Open' });
+  await update(staff, answered.id, { note: 'Tender under way' });
   await update(staff, assigned.id, { assigned_to: staff.user.id });
   await support(ravi, supported.id);
 
   assert.equal((await remove(asha, { password: api.PASSWORD, delete_reports: true })).status, 200);
   assert.equal(await Issue.findByPk(untouched.id), null);
   assert.equal(await Photo.count({ where: { name: untouched.photo_url.split('/').pop() } }), 0);
-  for (const issue of [started, assigned, supported]) {
+  for (const issue of [started, assigned, supported, reopened, answered]) {
     assert.equal((await Issue.findByPk(issue.id)).user_id, null, issue.title);
   }
 });

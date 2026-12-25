@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Snackbar } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import api from '../utils/api';
 import {
@@ -105,6 +106,7 @@ const ChangePassword = ({ onDone, onCancel, hasPassword }) => {
 
 const ProfileScreen = ({ navigation }) => {
   const { user, logout, logoutEverywhere, refreshUser, serverUrl } = useAuth();
+  const insets = useSafeAreaInsets();
   const hasPassword = user?.has_password !== false;
   const [signingOut, setSigningOut] = useState(false);
   const [message, setMessage] = useState('');
@@ -258,10 +260,12 @@ const ProfileScreen = ({ navigation }) => {
         </View>
       </ScrollView>
       <StatusBarBackdrop />
+      {/* At the top: at the bottom it covers the Sign out button. */}
       <Snackbar
         visible={!!message}
         onDismiss={() => setMessage('')}
         duration={3500}
+        wrapperStyle={{ top: insets.top, bottom: undefined }}
       >
         {message}
       </Snackbar>
