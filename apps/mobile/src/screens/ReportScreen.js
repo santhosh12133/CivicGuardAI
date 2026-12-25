@@ -160,6 +160,7 @@ const ReportScreen = ({ navigation }) => {
   const [supporting, setSupporting] = useState(null);
   // Stays the same when a failed report is sent again; see newReportId().
   const reportId = useRef(newReportId());
+  const page = useRef(null);
 
   const requestLocation = async () => {
     const { status } = await Location.requestForegroundPermissionsAsync();
@@ -349,6 +350,7 @@ const ReportScreen = ({ navigation }) => {
   return (
     <View style={styles.screen}>
       <ScrollView
+        ref={page}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -522,9 +524,17 @@ const ReportScreen = ({ navigation }) => {
             ) : null}
           </Card>
 
-          {error ? <Banner tone="error">{error}</Banner> : null}
-          {uploadStatus ? (
-            <Banner tone="info">{`${uploadStatus}…`}</Banner>
+          {/* A new message pushes the button down, on small screens out of sight. */}
+          {error || uploadStatus ? (
+            <View
+              style={styles.messages}
+              onLayout={() => page.current?.scrollToEnd({ animated: true })}
+            >
+              {error ? <Banner tone="error">{error}</Banner> : null}
+              {uploadStatus ? (
+                <Banner tone="info">{`${uploadStatus}…`}</Banner>
+              ) : null}
+            </View>
           ) : null}
 
           <Button
@@ -558,6 +568,7 @@ const ReportScreen = ({ navigation }) => {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  messages: { gap: space.md },
   content: { paddingBottom: space.xxxl },
   header: { paddingBottom: space.sm },
   body: { paddingHorizontal: space.lg, gap: space.lg },

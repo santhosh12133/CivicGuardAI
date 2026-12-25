@@ -21,6 +21,10 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 - Two people changing the status at the same moment now produce one timeline entry and one notification.
 - The CSV export has columns for the responsible party and the liability date.
 
+### Fixed
+
+- **Android app:** when a report could not be sent, the reason could appear below the edge of the screen. The page now scrolls to it.
+
 ### Operational
 
 - New tables `repair_checks` and `repair_answers` and new `issues` columns are created on start-up (`DB_SYNC=true`), and `resolved_at` is filled in from the timeline. Issues resolved before this version get no visits by themselves.
