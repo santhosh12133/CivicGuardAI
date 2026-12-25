@@ -55,6 +55,8 @@ const IssueMap = ({ issues, categories = [], height = 480, onOpen, interactive =
         scrollWheelZoom={interactive}
         dragging={interactive}
         zoomControl={interactive}
+        // One drawing instead of an element per dot, once there are many.
+        preferCanvas={located.length > 500}
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

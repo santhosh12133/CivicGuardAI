@@ -22,6 +22,7 @@ import LightModeIcon from '@mui/icons-material/LightModeOutlined';
 import { useLocation } from 'react-router-dom';
 import { useColorMode } from '../theme/ColorMode';
 import { authAPI } from '../api/api';
+import NotificationBell from './NotificationBell';
 
 const ChangePasswordDialog = ({ open, onClose }) => {
   const [current, setCurrent] = useState('');
@@ -96,6 +97,7 @@ const PAGE_TITLES = [
   ['/issues', 'Issues'],
   ['/map', 'Map'],
   ['/staff', 'Staff'],
+  ['/activity', 'Activity'],
   ['/', 'Overview'],
 ];
 
@@ -121,6 +123,7 @@ const Topbar = ({ user, onMenuClick }) => {
         <Typography variant="subtitle1" component="div" sx={{ flexGrow: 1, fontWeight: 600, color: 'text.secondary' }}>
           {title}
         </Typography>
+        <NotificationBell />
         <Tooltip title={`Switch to ${nextMode} mode`}>
           <IconButton onClick={toggle} aria-label={`Switch to ${nextMode} mode`}>
             {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}

@@ -296,6 +296,12 @@ const IssueDetails = ({ id }) => {
               {issue.priority && issue.priority !== "normal" && (
                 <Chip label={`${priorityOf(issue.priority).label} priority`} color={priorityOf(issue.priority).color} />
               )}
+              {issue.support_count > 0 && (
+                <Chip
+                  label={issue.support_count === 1 ? "1 more person sees this" : `${issue.support_count} more people see this`}
+                  variant="outlined"
+                />
+              )}
               {issue.is_overdue && (
                 <Chip label={issue.due_date ? `Overdue (due ${formatDay(issue.due_date)})` : "Overdue"} color="error" variant="outlined" />
               )}

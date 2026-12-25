@@ -39,6 +39,16 @@ const pickOption = async (page, label, option) => {
   await page.getByRole('option', { name: option, exact: true }).click();
 };
 
+// Calls the API directly as one of the seeded people, to prepare a test.
+const callAs = async (page, who, method, url, data) => {
+  const signIn = await page.request.post(`${seed.api}/api/auth/login`, { data: { email: who.email, password: who.password } });
+  return page.request.fetch(`${seed.api}${url}`, {
+    method,
+    headers: { Authorization: `Bearer ${(await signIn.json()).token}` },
+    ...(data && { data }),
+  });
+};
+
 const stat = (page, label) => page.getByTestId(`stat-${label}`);
 const rows = (page) => page.locator('.MuiDataGrid-row');
 
@@ -182,6 +192,55 @@ test('the issue list shows category and reporter, and filters and searches', asy
   await expect(rows(page)).toHaveCount(2);
 });
 
+test('a long list is paged, searched and sorted by the server', async ({ page }) => {
+  const ids = [];
+  for (let i = 1; i <= 12; i += 1) {
+    const res = await callAs(page, seed.ravi, 'POST', '/api/issues', {
+      title: `Loose paving ${String(i).padStart(2, '0')}`, description: 'Trips people', category: 'road_damage',
+      latitude: 12.95 + i / 100, longitude: 77.6,
+    });
+    ids.push((await res.json()).id);
+  }
+  await callAs(page, seed.asha, 'POST', `/api/issues/${ids[4]}/support`);
+
+  await login(page, seed.admin.email, seed.admin.password);
+  await page.goto('/issues');
+  await expect(page.getByText('1–10 of 15')).toBeVisible();
+  await expect(rows(page)).toHaveCount(10);
+  await expect(rows(page).first()).toContainText('Loose paving 12');
+  await page.getByRole('button', { name: 'Go to next page' }).click();
+  await expect(page.getByText('11–15 of 15')).toBeVisible();
+  await expect(rows(page)).toHaveCount(5);
+  await expect(rows(page).last()).toContainText('Deep pothole on MG Road');
+
+  // Searching from page 2 goes back to the first page of the results.
+  await page.getByLabel('Search issues').fill('paving loose');
+  await expect(page.getByText('1–10 of 12')).toBeVisible();
+  await expect(page).toHaveURL(/q=paving\+loose/);
+  await page.getByRole('columnheader', { name: 'Supporters' }).click();
+  await expect(rows(page).first()).toContainText('Loose paving 05');
+  await rows(page).first().click();
+  await expect(page.getByText('1 more person sees this')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByLabel('Search issues')).toHaveValue('paving loose');
+
+  for (const id of ids) await callAs(page, seed.admin, 'DELETE', `/api/issues/${id}`);
+});
+
+test('the filtered list can be saved as a spreadsheet', async ({ page }) => {
+  await login(page, seed.admin.email, seed.admin.password);
+  await page.goto('/issues?category=garbage');
+  await expect(rows(page)).toHaveCount(1);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Export CSV' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^civicfix-issues-\d{4}-\d\d-\d\d\.csv$/);
+  const lines = fs.readFileSync(await download.path(), 'utf8').trim().split('\r\n');
+  expect(lines).toHaveLength(2);
+  expect(lines[1]).toContain('Garbage pile on 5th Cross');
+});
+
 test('staff see why a report needs review and can clear or restore the flag', async ({ page }) => {
   await login(page, seed.admin.email, seed.admin.password);
   await page.goto(`/issue/${seed.issues.streetlight}`);
@@ -205,16 +264,8 @@ test('staff see why a report needs review and can clear or restore the flag', as
 
 test('the issue page shows what the photo proved and links to possible duplicates', async ({ page }) => {
   await login(page, seed.admin.email, seed.admin.password);
-  const api = async (method, url, who, data) => {
-    const login = await page.request.post(`${seed.api}/api/auth/login`, { data: { email: who.email, password: who.password } });
-    return page.request.fetch(`${seed.api}${url}`, {
-      method,
-      headers: { Authorization: `Bearer ${(await login.json()).token}` },
-      ...(data && { data }),
-    });
-  };
   // About 20 m from the pothole, reported by someone else and without a photo.
-  const created = await api('POST', '/api/issues', seed.ravi, {
+  const created = await callAs(page, seed.ravi, 'POST', '/api/issues', {
     title: 'Big hole near the signal', description: 'Same place?', category: 'pothole', latitude: 12.97178, longitude: 77.5946,
   });
   const duplicate = await created.json();
@@ -233,7 +284,7 @@ test('the issue page shows what the photo proved and links to possible duplicate
   await expect(evidence.getByRole('link', { name: 'Deep pothole on MG Road' })).toBeVisible();
   await expect(page.getByLabel('Note for the citizen (optional)')).toHaveValue('');
 
-  expect((await api('DELETE', `/api/issues/${duplicate.id}`, seed.admin)).status()).toBe(204);
+  expect((await callAs(page, seed.admin, 'DELETE', `/api/issues/${duplicate.id}`)).status()).toBe(204);
 });
 
 test('refreshing a deep link keeps the page (single-page app routing)', async ({ page }) => {
@@ -354,6 +405,59 @@ test('a staff member signs in, cannot delete or manage staff, and changes their 
   await login(page, staffEmail, 'officer-new-password');
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
   staffPassword = 'officer-new-password';
+});
+
+test('a staff member is told about an issue assigned to them', async ({ page }) => {
+  const people = await (await callAs(page, seed.admin, 'GET', '/api/issues/assignees')).json();
+  const officer = people.find((person) => person.name === 'Ward Officer');
+  await callAs(page, seed.admin, 'PUT', `/api/issues/${seed.issues.streetlight}`, { assigned_to: officer.id });
+
+  await login(page, staffEmail, staffPassword);
+  await page.getByRole('button', { name: 'Notifications, 1 unread' }).click();
+  const list = page.getByRole('dialog', { name: 'Notifications' });
+  await list.getByText('Assigned to you: Streetlight out near bus stop').click();
+  await expect(page.getByRole('heading', { name: 'Streetlight out near bus stop' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+  // Only admins see the activity log.
+  await expect(page.getByRole('button', { name: 'Activity', exact: true })).toHaveCount(0);
+  await page.goto('/activity');
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('the activity log shows what staff did, with names', async ({ page }) => {
+  await login(page, seed.admin.email, seed.admin.password);
+  await page.getByRole('button', { name: 'Activity', exact: true }).click();
+  const table = page.getByRole('table', { name: 'Activity' });
+  const latest = table.getByRole('row').nth(1);
+  await expect(latest).toContainText('E2E Admin');
+  await expect(latest).toContainText('Changed assignment or priority');
+  await expect(latest).toContainText('Assigned to Ward Officer (was nobody)');
+
+  await pickOption(page, 'Show', 'Added a staff account');
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table.getByRole('row').nth(1)).toContainText('Ward Officer');
+  await expect(table.getByRole('row').nth(1)).toContainText('As staff');
+});
+
+test('the portal runs under its content security policy', async ({ page }) => {
+  const blocked = [];
+  page.on('console', (message) => {
+    if (/Content Security Policy/i.test(message.text())) blocked.push(message.text());
+  });
+  await login(page, seed.admin.email, seed.admin.password);
+  for (const path of ['/issues', '/map', `/issue/${seed.issues.pothole}`, '/staff', '/activity']) {
+    await page.goto(path);
+    await expect(page.locator('main h1')).toBeVisible();
+  }
+  expect(blocked).toEqual([]);
+  // And the policy is really there: a script from elsewhere is refused.
+  const ran = await page.evaluate(() => new Promise((resolve) => {
+    const script = document.createElement('script');
+    script.textContent = 'window.injected = true';
+    document.head.append(script);
+    setTimeout(() => resolve(Boolean(window.injected)), 100);
+  }));
+  expect(ran).toBe(false);
 });
 
 test('a staff member resets a forgotten password with a code sent by email', async ({ page }) => {

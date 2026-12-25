@@ -127,10 +127,45 @@ export const usersAPI = {
   resetPassword: async (id) => (await api.post(`/auth/users/${id}/reset-password`)).data,
 };
 
+// The small copy of a photo stored on the server, for lists. Other URLs are left alone.
+export const thumbUrl = (url) => (url && url.includes("/uploads/") ? `${url}?size=thumb` : url);
+
+// "Too many requests" etc. in words, whatever shape the error has.
+export const errorText = (err, fallback) =>
+  err.response?.data?.message || err.response?.data?.errors?.[0]?.msg || err.message || fallback;
+
 export const issuesAPI = {
-  getAll: async (params = {}) => {
-    const response = await api.get("/issues", { params });
-    return response.data;
+  // One page of issues and how many match in all.
+  list: async (params, { signal } = {}) => {
+    const response = await api.get("/issues", { params, signal });
+    return { issues: response.data, total: Number(response.headers["x-total-count"] ?? response.data.length) };
+  },
+  // Only what the map needs of every issue (the newest 5,000).
+  map: async (params, { signal } = {}) => {
+    const response = await api.get("/issues/map", { params, signal });
+    return { issues: response.data, total: Number(response.headers["x-total-count"] ?? response.data.length) };
+  },
+  // Saves the matching issues as a spreadsheet.
+  exportCsv: async (params) => {
+    try {
+      const response = await api.get("/issues/export.csv", { params, responseType: "blob" });
+      const name = /filename="([^"]+)"/.exec(response.headers["content-disposition"] || "")?.[1] || "civicfix-issues.csv";
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(response.data);
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    } catch (err) {
+      // The error arrives as a file too; turn it back into a message.
+      if (err.response?.data instanceof Blob) {
+        try {
+          err.response.data = JSON.parse(await err.response.data.text());
+        } catch {
+          err.response.data = {};
+        }
+      }
+      throw err;
+    }
   },
   categories: async () => (await api.get("/issues/categories")).data,
   // { from, to } as YYYY-MM-DD (default: last 30 days); days are counted in the browser's time zone.
@@ -163,6 +198,20 @@ export const issuesAPI = {
 
     const response = await api.put(`/issues/${id}`, formData);
     return response.data;
+  },
+};
+
+export const notificationsAPI = {
+  list: async () => (await api.get("/notifications", { params: { limit: 15 } })).data,
+  unread: async () => (await api.get("/notifications/unread")).data.unread,
+  // Everything when no ids are given.
+  markRead: async (ids) => (await api.post("/notifications/read", ids ? { ids } : {})).data.unread,
+};
+
+export const auditAPI = {
+  list: async (params) => {
+    const response = await api.get("/audit", { params });
+    return { entries: response.data, total: Number(response.headers["x-total-count"] ?? response.data.length) };
   },
 };
 

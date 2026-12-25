@@ -1,16 +1,25 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from "react-router-dom";
-import { Box } from "@mui/material";
+import { Box, CircularProgress } from "@mui/material";
 import Login from "./pages/Login";
-import Overview from "./pages/Overview";
-import Dashboard from "./pages/Dashboard";
-import IssueDetails from "./pages/IssueDetails";
-import MapView from "./pages/MapView";
-import Staff from "./pages/Staff";
 import Sidebar from "./components/Sidebar";
 import Topbar from "./components/Topbar";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { authAPI, session } from "./api/api";
 import { currentUser } from "./categories";
+
+// Each page is its own download, so signing in doesn't wait for the charts,
+// the table and the map.
+const Overview = lazy(() => import("./pages/Overview"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const IssueDetails = lazy(() => import("./pages/IssueDetails"));
+const MapView = lazy(() => import("./pages/MapView"));
+const Staff = lazy(() => import("./pages/Staff"));
+const Activity = lazy(() => import("./pages/Activity"));
+
+const PageLoading = () => (
+  <Box sx={{ display: "flex", justifyContent: "center", mt: 8 }}><CircularProgress /></Box>
+);
 
 const clearSession = () => session.clear();
 
@@ -51,7 +60,12 @@ const ProtectedLayout = ({ children, adminOnly = false }) => {
       <Box sx={{ flexGrow: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
         <Topbar user={user} onMenuClick={() => setMobileOpen(true)} />
         <Box component="main" sx={{ flexGrow: 1, overflow: "auto" }}>
-          <Box sx={{ maxWidth: 1440, mx: "auto" }}>{children}</Box>
+          <Box sx={{ maxWidth: 1440, mx: "auto" }}>
+            {/* A new page starts without the previous one's error. */}
+            <ErrorBoundary key={location.pathname}>
+              <Suspense fallback={<PageLoading />}>{children}</Suspense>
+            </ErrorBoundary>
+          </Box>
         </Box>
       </Box>
     </Box>
@@ -68,6 +82,7 @@ function App() {
         <Route path="/map" element={<ProtectedLayout><MapView /></ProtectedLayout>} />
         <Route path="/issue/:id" element={<ProtectedLayout><IssueDetails /></ProtectedLayout>} />
         <Route path="/staff" element={<ProtectedLayout adminOnly><Staff /></ProtectedLayout>} />
+        <Route path="/activity" element={<ProtectedLayout adminOnly><Activity /></ProtectedLayout>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Router>

@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Box,
   Typography,
   Button,
-  CircularProgress,
   Alert,
   Chip,
   Paper,
@@ -16,8 +15,9 @@ import {
 import { DataGrid } from "@mui/x-data-grid";
 import DeleteIcon from "@mui/icons-material/Delete";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import DownloadIcon from "@mui/icons-material/FileDownloadOutlined";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { issuesAPI } from "../api/api";
+import { issuesAPI, errorText, thumbUrl } from "../api/api";
 import { useCategories, categoryLabel, STATUS_COLORS, STATUSES, PRIORITIES, priorityOf, formatDay, currentUser, evidenceBadge } from "../categories";
 
 const formatDate = (value) => {
@@ -27,14 +27,23 @@ const formatDate = (value) => {
   return date.toLocaleString("en-IN", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 };
 
+// Columns the server can sort by, and the name it uses for each direction.
+const SORTS = {
+  created_at: { desc: "newest", asc: "oldest" },
+  priority: { desc: "priority" },
+  due_date: { asc: "due" },
+  support_count: { desc: "supported" },
+};
+
 const Dashboard = () => {
   const navigate = useNavigate();
   const categories = useCategories();
   const [searchParams, setSearchParams] = useSearchParams();
   const [issues, setIssues] = useState([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
 
   // Filters live in the URL so the Overview page can link to them.
   const statusFilter = searchParams.get("status") || "";
@@ -43,33 +52,74 @@ const Dashboard = () => {
   const assignedFilter = searchParams.get("assigned") || "";
   const priorityFilter = searchParams.get("priority") || "";
   const overdueOnly = searchParams.get("overdue") === "1";
+  const query = searchParams.get("q") || "";
   const myId = currentUser()?.id;
   const [assignees, setAssignees] = useState([]);
-  const setFilter = (key, value) => {
-    const next = new URLSearchParams(searchParams);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    setSearchParams(next, { replace: true });
-  };
+  const [search, setSearch] = useState(query);
+  const [paging, setPaging] = useState({ page: 0, pageSize: 10 });
+  const [sortModel, setSortModel] = useState([]);
+
+  const setFilter = useCallback((key, value) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    }, { replace: true });
+    setPaging((current) => ({ ...current, page: 0 }));
+  }, [setSearchParams]);
+
+  // Search once typing pauses, not on every key.
+  useEffect(() => {
+    if (search.trim() === query) return undefined;
+    const timer = setTimeout(() => setFilter("q", search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search, query, setFilter]);
 
   // Only admins may delete issues (the API returns 403 for staff).
   const isAdmin = currentUser()?.role === "admin";
 
-  const fetchIssues = async () => {
+  const sort = sortModel.length ? SORTS[sortModel[0].field]?.[sortModel[0].sort] : undefined;
+  const filters = {
+    ...(statusFilter === "unresolved" ? { unresolved: "true" } : statusFilter && { status: statusFilter }),
+    ...(categoryFilter && { category: categoryFilter }),
+    ...(reviewOnly && { needs_review: "true" }),
+    ...(assignedFilter && { assigned_to: assignedFilter }),
+    ...(priorityFilter && { priority: priorityFilter }),
+    ...(overdueOnly && { overdue: "true" }),
+    ...(query && { q: query }),
+  };
+  const request = JSON.stringify({ ...filters, ...(sort && { sort }), limit: paging.pageSize, offset: paging.page * paging.pageSize });
+
+  // Only the newest request may fill the table: an earlier one can finish later.
+  const inFlight = useRef(null);
+  const fetchIssues = useCallback(async () => {
+    inFlight.current?.abort();
+    const controller = new AbortController();
+    inFlight.current = controller;
     try {
       setLoading(true);
-      const response = await issuesAPI.getAll();
-      setIssues(Array.isArray(response) ? response : response.issues || []);
+      const params = JSON.parse(request);
+      const result = await issuesAPI.list(params, { signal: controller.signal });
+      setIssues(result.issues);
+      setTotal(result.total);
       setError("");
+      // The last issue of the last page was deleted or resolved: step back.
+      if (!result.issues.length && params.offset > 0) {
+        setPaging((current) => ({ ...current, page: Math.max(0, Math.ceil(result.total / current.pageSize) - 1) }));
+      }
     } catch (err) {
-      setError(err.response?.data?.message || err.message || "Failed to fetch issues");
+      if (!controller.signal.aborted) setError(errorText(err, "Failed to fetch issues"));
     } finally {
-      setLoading(false);
+      if (inFlight.current === controller) setLoading(false);
     }
-  };
+  }, [request]);
 
   useEffect(() => {
     fetchIssues();
+  }, [fetchIssues]);
+  useEffect(() => () => inFlight.current?.abort(), []);
+  useEffect(() => {
     issuesAPI.assignees().then(setAssignees).catch(() => {});
   }, []);
 
@@ -80,8 +130,20 @@ const Dashboard = () => {
       await issuesAPI.delete(id);
       await fetchIssues();
     } catch (err) {
-      setError(err.response?.data?.message || err.message || "Failed to delete issue");
+      setError(errorText(err, "Failed to delete issue"));
       setLoading(false);
+    }
+  };
+
+  const handleExport = async () => {
+    try {
+      setExporting(true);
+      await issuesAPI.exportCsv(filters);
+      setError("");
+    } catch (err) {
+      setError(errorText(err, "Could not export the issues"));
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -95,13 +157,15 @@ const Dashboard = () => {
       renderCell: (params) =>
         params.row.photo_url ? (
           <img
-            src={params.row.photo_url}
+            src={thumbUrl(params.row.photo_url)}
+            loading="lazy"
+            onError={(e) => { e.currentTarget.style.visibility = "hidden"; }}
             alt=""
             style={{ width: 56, height: 40, objectFit: "cover", borderRadius: 6, marginTop: 6 }}
           />
         ) : null,
     },
-    { field: "title", headerName: "Title", flex: 1, minWidth: 220 },
+    { field: "title", headerName: "Title", flex: 1, minWidth: 220, sortable: false },
     {
       field: "actions",
       headerName: "",
@@ -136,19 +200,21 @@ const Dashboard = () => {
       field: "category",
       headerName: "Category",
       width: 140,
+      sortable: false,
       renderCell: (params) => categoryLabel(categories, params.row.category),
     },
     {
       field: "status",
       headerName: "Status",
       width: 120,
+      sortable: false,
       renderCell: (params) => <Chip label={params.value} color={STATUS_COLORS[params.value] || "default"} size="small" />,
     },
     {
       field: "priority",
       headerName: "Priority",
       width: 110,
-      sortComparator: (a, b) => PRIORITIES.findIndex((p) => p.id === a) - PRIORITIES.findIndex((p) => p.id === b),
+      sortingOrder: ["desc", null],
       renderCell: (params) => {
         const priority = priorityOf(params.value);
         return <Chip label={priority.label} color={priority.color} size="small" variant={params.value === "urgent" ? "filled" : "outlined"} />;
@@ -158,6 +224,7 @@ const Dashboard = () => {
       field: "assignee",
       headerName: "Assigned to",
       width: 160,
+      sortable: false,
       valueGetter: (value) => value?.name || "",
       renderCell: (params) =>
         params.row.assignee ? params.row.assignee.name : <Typography variant="body2" color="text.secondary" sx={{ lineHeight: "inherit" }}>Unassigned</Typography>,
@@ -166,6 +233,7 @@ const Dashboard = () => {
       field: "due_date",
       headerName: "Due",
       width: 130,
+      sortingOrder: ["asc", null],
       renderCell: (params) =>
         params.row.due_date ? (
           <Typography variant="body2" color={params.row.is_overdue ? "error" : "text.primary"} sx={{ fontWeight: params.row.is_overdue ? 700 : 400, lineHeight: "inherit" }}>
@@ -179,11 +247,19 @@ const Dashboard = () => {
       field: "needs_review",
       headerName: "Evidence",
       width: 195,
+      sortable: false,
       valueGetter: (_, row) => evidenceBadge(row).label,
       renderCell: (params) => {
         const badge = evidenceBadge(params.row);
         return <Chip label={badge.label} color={badge.color} size="small" variant="outlined" />;
       },
+    },
+    {
+      field: "support_count",
+      headerName: "Supporters",
+      width: 115,
+      type: "number",
+      sortingOrder: ["desc", null],
     },
     {
       field: "reporter",
@@ -200,25 +276,6 @@ const Dashboard = () => {
     },
   ];
 
-  const filteredIssues = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return issues.filter((issue) => {
-      if (reviewOnly && !issue.needs_review) return false;
-      if (statusFilter && issue.status !== statusFilter) return false;
-      if (categoryFilter && issue.category !== categoryFilter) return false;
-      if (priorityFilter && issue.priority !== priorityFilter) return false;
-      if (overdueOnly && !issue.is_overdue) return false;
-      if (assignedFilter === "me" && issue.assignee?.id !== myId) return false;
-      if (assignedFilter === "none" && issue.assignee) return false;
-      if (assignedFilter && !["me", "none"].includes(assignedFilter) && issue.assignee?.id !== assignedFilter) return false;
-      if (!q) return true;
-      return [issue.title, issue.description, issue.status, issue.address, issue.reporter?.name, categoryLabel(categories, issue.category)]
-        .some((value) => (value || "").toLowerCase().includes(q));
-    });
-  }, [issues, search, reviewOnly, statusFilter, categoryFilter, priorityFilter, overdueOnly, assignedFilter, myId, categories]);
-
-  const reviewCount = issues.filter((issue) => issue.needs_review).length;
-
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
       <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2, flexWrap: "wrap", gap: 1 }}>
@@ -231,7 +288,7 @@ const Dashboard = () => {
             placeholder="Search issues..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            inputProps={{ "aria-label": "Search issues" }}
+            inputProps={{ "aria-label": "Search issues", maxLength: 100 }}
           />
           <TextField
             select
@@ -242,6 +299,7 @@ const Dashboard = () => {
             sx={{ minWidth: 140 }}
           >
             <MenuItem value="">All statuses</MenuItem>
+            <MenuItem value="unresolved">Unresolved</MenuItem>
             {STATUSES.map((status) => (
               <MenuItem key={status} value={status}>{status}</MenuItem>
             ))}
@@ -299,8 +357,15 @@ const Dashboard = () => {
             size="small"
             onClick={() => setFilter("review", reviewOnly ? "" : "1")}
           >
-            {reviewOnly ? `Needs Review (${reviewCount})` : "Show Needs Review"}
+            {reviewOnly ? "Needs Review only" : "Show Needs Review"}
           </Button>
+          <Tooltip title="Save these issues as a spreadsheet">
+            <span>
+              <Button size="small" variant="outlined" color="inherit" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting || !total}>
+                {exporting ? "Exporting…" : "Export CSV"}
+              </Button>
+            </span>
+          </Tooltip>
           <Tooltip title="Refresh">
             <IconButton onClick={fetchIssues} aria-label="Refresh">
               <RefreshIcon />
@@ -316,37 +381,41 @@ const Dashboard = () => {
       )}
 
       <Paper variant="outlined" sx={{ p: { xs: 1, md: 2 }, borderRadius: 3 }}>
-        {loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-            <CircularProgress />
-          </Box>
-        ) : (
-          <Box sx={{ height: 640, width: "100%" }}>
-            <DataGrid
-              rows={filteredIssues}
-              columns={columns}
-              getRowId={(row) => row.id}
-              getRowClassName={(params) => (params.row.is_overdue ? "row-overdue" : "")}
-              rowHeight={56}
-              pageSizeOptions={[10, 25, 50]}
-              disableRowSelectionOnClick
-              // At most 50 rows per page: render every column so off-screen ones (reached by
-              // scrolling sideways) are complete and searchable with the browser's find.
-              disableVirtualization
-              onRowClick={(params) => navigate(`/issue/${params.row.id}`)}
-              initialState={{
-                pagination: { paginationModel: { pageSize: 10 } },
-              }}
-              localeText={{ noRowsLabel: "No issues match these filters" }}
-              sx={{
-                border: "none",
-                "& .MuiDataGrid-columnHeaderTitle": { fontWeight: 700 },
-                "& .MuiDataGrid-row": { cursor: "pointer" },
-                "& .row-overdue": { boxShadow: (theme) => `inset 3px 0 0 ${theme.palette.error.main}` },
-              }}
-            />
-          </Box>
-        )}
+        <Box sx={{ height: 640, width: "100%" }}>
+          <DataGrid
+            rows={issues}
+            columns={columns}
+            loading={loading}
+            rowCount={total}
+            paginationMode="server"
+            paginationModel={paging}
+            onPaginationModelChange={setPaging}
+            sortingMode="server"
+            sortModel={sortModel}
+            onSortModelChange={(model) => {
+              setSortModel(model);
+              setPaging((current) => ({ ...current, page: 0 }));
+            }}
+            filterMode="server"
+            disableColumnFilter
+            getRowId={(row) => row.id}
+            getRowClassName={(params) => (params.row.is_overdue ? "row-overdue" : "")}
+            rowHeight={56}
+            pageSizeOptions={[10, 25, 50]}
+            disableRowSelectionOnClick
+            // At most 50 rows per page: render every column so off-screen ones (reached by
+            // scrolling sideways) are complete and searchable with the browser's find.
+            disableVirtualization
+            onRowClick={(params) => navigate(`/issue/${params.row.id}`)}
+            localeText={{ noRowsLabel: "No issues match these filters" }}
+            sx={{
+              border: "none",
+              "& .MuiDataGrid-columnHeaderTitle": { fontWeight: 700 },
+              "& .MuiDataGrid-row": { cursor: "pointer" },
+              "& .row-overdue": { boxShadow: (theme) => `inset 3px 0 0 ${theme.palette.error.main}` },
+            }}
+          />
+        </Box>
       </Paper>
     </Box>
   );

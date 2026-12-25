@@ -150,10 +150,10 @@ const Overview = () => {
         <StatCard label="Open" value={stats.byStatus.Open} color={STATUS_HEX.Open} onClick={() => goToIssues({ status: "Open" })} />
         <StatCard label="In Progress" value={stats.byStatus["In Progress"]} color={STATUS_HEX["In Progress"]} onClick={() => goToIssues({ status: "In Progress" })} />
         <StatCard label="Resolved" value={stats.byStatus.Resolved} color={STATUS_HEX.Resolved} onClick={() => goToIssues({ status: "Resolved" })} />
-        <StatCard label="Needs review" value={stats.needsReview} color="error.main" hint="Unresolved, evidence unverified" onClick={() => goToIssues({ review: "1" })} />
+        <StatCard label="Needs review" value={stats.needsReview} color="error.main" hint="Unresolved, evidence unverified" onClick={() => goToIssues({ review: "1", status: "unresolved" })} />
         <StatCard label="Overdue" value={stats.overdue} color="error.main" hint="Past due date, or open 7+ days" onClick={() => goToIssues({ overdue: "1" })} />
-        <StatCard label="Assigned to me" value={assignment.mine} color="secondary.main" hint="Unresolved" onClick={() => goToIssues({ assigned: "me" })} />
-        <StatCard label="Unassigned" value={assignment.unassigned} color="text.secondary" hint="Unresolved, no owner" onClick={() => goToIssues({ assigned: "none" })} />
+        <StatCard label="Assigned to me" value={assignment.mine} color="secondary.main" hint="Unresolved" onClick={() => goToIssues({ assigned: "me", status: "unresolved" })} />
+        <StatCard label="Unassigned" value={assignment.unassigned} color="text.secondary" hint="Unresolved, no owner" onClick={() => goToIssues({ assigned: "none", status: "unresolved" })} />
       </Box>
 
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "2fr 1fr" }, gap: 2, mb: 2 }}>

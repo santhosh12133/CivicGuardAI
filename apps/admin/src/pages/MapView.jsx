@@ -11,7 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
-import { issuesAPI } from "../api/api";
+import { issuesAPI, errorText } from "../api/api";
 import IssueMap from "../components/IssueMap";
 import { useCategories, STATUSES } from "../categories";
 import { STATUS_HEX } from "../theme/theme";
@@ -35,15 +35,19 @@ const MapView = () => {
   const navigate = useNavigate();
   const categories = useCategories();
   const [issues, setIssues] = useState(null);
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("unresolved");
   const [category, setCategory] = useState("");
 
   useEffect(() => {
     issuesAPI
-      .getAll()
-      .then((list) => setIssues(Array.isArray(list) ? list : []))
-      .catch((err) => setError(err.response?.data?.message || err.message || "Failed to load issues"));
+      .map()
+      .then((result) => {
+        setIssues(result.issues);
+        setTotal(result.total);
+      })
+      .catch((err) => setError(errorText(err, "Failed to load issues")));
   }, []);
 
   const shown = useMemo(
@@ -63,7 +67,7 @@ const MapView = () => {
         <Box>
           <Typography variant="h4" component="h1">Map</Typography>
           <Typography variant="body2" color="text.secondary" data-testid="map-count">
-            {issues ? `Showing ${shown.length} of ${issues.length} issues` : "Loading issues…"}
+            {issues ? `Showing ${shown.length} of ${total} issues${total > issues.length ? ` (the map has the newest ${issues.length})` : ""}` : "Loading issues…"}
           </Typography>
         </Box>
         <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap", gap: 1.5 }} alignItems="center">

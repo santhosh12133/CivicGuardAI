@@ -15,6 +15,7 @@ import OverviewIcon from "@mui/icons-material/SpaceDashboardOutlined";
 import IssuesIcon from "@mui/icons-material/ListAlt";
 import MapIcon from "@mui/icons-material/MapOutlined";
 import StaffIcon from "@mui/icons-material/GroupOutlined";
+import ActivityIcon from "@mui/icons-material/HistoryOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
 import { useNavigate, useLocation } from "react-router-dom";
 import { adminAuth } from "../api/api";
@@ -43,7 +44,12 @@ const Sidebar = ({ user, mobileOpen, onMobileClose }) => {
     { text: "Overview", icon: <OverviewIcon />, path: "/" },
     { text: "Issues", icon: <IssuesIcon />, path: "/issues" },
     { text: "Map", icon: <MapIcon />, path: "/map" },
-    ...(user?.role === "admin" ? [{ text: "Staff", icon: <StaffIcon />, path: "/staff" }] : []),
+    ...(user?.role === "admin"
+      ? [
+          { text: "Staff", icon: <StaffIcon />, path: "/staff" },
+          { text: "Activity", icon: <ActivityIcon />, path: "/activity" },
+        ]
+      : []),
   ];
 
   const content = (
