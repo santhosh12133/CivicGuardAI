@@ -126,7 +126,9 @@ jobs:
           cfn-lint infra/aws/*.yml
       - name: Lint GitHub Actions workflows
         run: |
-          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          curl -sSfL --retry 6 --retry-all-errors -o download-actionlint.bash \
+            https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash
+          bash download-actionlint.bash
           ./actionlint -color
       - name: Build the API container image
         run: docker build --pull -t civicfix-api:ci apps/api
