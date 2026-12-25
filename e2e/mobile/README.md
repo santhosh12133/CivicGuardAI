@@ -10,7 +10,7 @@ Run by `.github/workflows/e2e.yml` (via `.github/scripts/mobile-e2e.sh`) on an A
 | `04-profile-password.yaml` | Change password; old one refused, new one works |
 | `05-server-address.yaml` | Server address validation |
 | `06-phone-sign-in.yaml` | Phone number + SMS code, new account by phone, sign out everywhere |
-| `07-resolution-photo.yaml` | A fixed report shows the city team's photo on its card and on the issue screen, and the image really loads |
+| `07-resolution-photo.yaml` | A fixed report shows the city team's photo on its card and on the issue screen, and the image really loads; "Is it really fixed?" can be answered and changed |
 | `08-notifications-and-support.yaml` | Search, "I see this too" on and off, the bell and a notification that opens its report |
 | `09-nearby-and-delete-account.yaml` | "Is it one of these?" before sending, supporting that report instead, then deleting the account |
 | `_dismiss-system-dialogs.yaml` | Shared: closes Android "app not responding" dialogs |

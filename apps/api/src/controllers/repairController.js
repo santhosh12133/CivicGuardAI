@@ -166,8 +166,10 @@ const recordVisit = withUpload(async (req, res, next) => {
     const problem = await sequelize.transaction(async (transaction) => {
       const issue = await Issue.findByPk(check.issue_id, { transaction, lock: transaction.LOCK.UPDATE });
       const current = issue && (await RepairCheck.findByPk(check.id, { transaction }));
-      if (!current) return { status: 404, message: 'This check no longer exists. The issue may have been reopened.' };
-      if (current.result) return { status: 409, message: 'Someone has already recorded this check.' };
+      if (current?.result) return { status: 409, message: 'Someone has already recorded this check.' };
+      if (!current || issue.status !== 'Resolved') {
+        return { status: 404, message: 'This check no longer exists. The issue may have been reopened.' };
+      }
 
       await current.update(
         {

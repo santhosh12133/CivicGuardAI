@@ -20,7 +20,7 @@ Use your computer's LAN IP, not `localhost` (the phone cannot reach it); the And
 | Home (all issues, search, sorting, status and category filters) | `HomeScreen` |
 | My reports | `MyReportsScreen` (exported from `HomeScreen`) |
 | Report an issue, with reports already nearby | `ReportScreen` |
-| Issue detail, timeline and "I see this too" | `IssueDetailScreen` |
+| Issue detail, timeline, "I see this too" and "Is it really fixed?" | `IssueDetailScreen` |
 | Notifications | `NotificationsScreen` |
 | Profile (password, sign out, sign out everywhere, download my data) | `ProfileScreen` |
 | Delete my account | `DeleteAccountScreen` |

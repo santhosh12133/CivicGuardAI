@@ -21,6 +21,7 @@ Last reviewed: 2026-12.
 | Lists, search and map with tens of thousands of reports | ✅ | Paged in the database, `lists.test.js`; measured with 50,000 ([figures](../architecture/overview.md#scaling-and-performance)) |
 | Restarts and deploys don't cut off requests | ✅ | `production.test.js` |
 | Large photos don't slow others down | ✅ | `photoProcessing.test.js`; up to 108 MP tried |
+| Repairs are checked again, with proof and a responsible party | ✅ | `repairs.test.js`, `repairNotice.test.js`, portal test, Android flow `07-resolution-photo` ([Repair checks](../architecture/repair-checks.md)) |
 | Push notifications | ⬜ | People see changes when they open the app; push needs a Firebase project |
 | Photos re-encoded without metadata before publishing | ✅ | `evidence.test.js`. After upgrading an existing database, run `npm run clean-photos -- --apply` once |
 
@@ -43,7 +44,7 @@ Last reviewed: 2026-12.
 | Area | Status | Evidence / next step |
 |---|---|---|
 | CI on every change | ✅ | `ci.yml` |
-| End-to-end tests on every PR | ✅ | `e2e.yml` (30 portal tests, 9 Android flows) |
+| End-to-end tests on every PR | ✅ | `e2e.yml` (31 portal tests, 9 Android flows) |
 | Automated deploy with health gate | ✅ | `deploy-aws.yml` |
 | Signed Android releases | 🟡 | Workflow ready; operator adds the signing secrets |
 | Branch protection on `main` | 🟡 | Operator enables it ([CI/CD](../reference/ci-cd.md#recommended-branch-protection-for-main)) |

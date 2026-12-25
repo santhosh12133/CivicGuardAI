@@ -172,10 +172,9 @@ const RepairAnswerCard = ({ issue, onChange }) => {
     try {
       setSaving(true);
       setError(null);
-      const { data } = await api.post(
-        `/api/issues/${issue.id}/repair-answer`,
-        { fixed }
-      );
+      const { data } = await api.post(`/api/issues/${issue.id}/repair-answer`, {
+        fixed,
+      });
       onChange(data);
     } catch (err) {
       setError(err.message);

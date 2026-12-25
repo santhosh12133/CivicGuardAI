@@ -18,6 +18,7 @@ Start with the section that matches what you want to do.
 | [Architecture overview](architecture/overview.md) | Components, request pipeline, key flows, AWS topology, scaling |
 | [Authentication and sessions](architecture/authentication.md) | Roles, tokens, refresh rotation, password / phone / Google sign-in |
 | [Evidence validation](architecture/evidence-validation.md) | How report photos are checked (date, GPS, duplicates) |
+| [Repair checks](architecture/repair-checks.md) | How repairs are looked at again, and who must act if one failed |
 | [Data model](architecture/data-model.md) | Tables, relationships, schema changes, retention |
 | [Architecture decisions](architecture/decisions/README.md) | Why the main technical choices were made (ADRs) |
 

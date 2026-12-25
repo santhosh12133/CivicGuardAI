@@ -15,11 +15,13 @@ What personal data CivicFix collects, why, who can see it, where it goes, and ho
 | Report location (coordinates, address) | Device GPS | Locate the problem | `issues.latitude/longitude/address` | **Public** |
 | Photo, without its EXIF metadata | Camera / gallery | Evidence | `photos.data` | **Public** (anyone with the URL; listed with public issues) |
 | Reports a person supports ("I see this too") | Citizen | Show how many people are affected; notify them | `issue_supports` | Only the **number** is public; the person sees their own |
+| Answer to "Is it really fixed?" | Citizen | Decide where to look again | `repair_answers` | Staff see only the numbers; the person sees their own |
+| Contractor or agency responsible for a repair | Staff | Ask the right party to act | `issues.responsible_*`, `repair_checks` | Staff, admins |
 | Notifications | Generated | Tell people what changed | `notifications` | The person |
 | Who did what in the portal | Staff actions | Accountability | `audit_log` (staff name, action, issue title) | Admins |
 | Photo capture time and distance from the reported spot | Photo metadata | Evidence | `issues.evidence` | Staff, admin |
 | Who reported an issue | Session | Follow-up, accountability | `issues.user_id` | Staff, admins; the reporter |
-| Staff notes, status changes | Staff | Public accountability | `issue_updates` | **Public** (staff names shown; citizen names hidden) |
+| Staff notes, status changes, findings of repair checks | Staff | Public accountability | `issue_updates` | **Public** (staff names shown; citizen names hidden) |
 | Device / sign-in info: IP, user agent, times | Requests | Security (sessions, investigation) | `sessions` | Operators; the person, in their data file |
 | Email/SMS codes | Generated | Verification | `otp_codes` (hashes only) | Nobody |
 

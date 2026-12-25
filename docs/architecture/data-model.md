@@ -13,6 +13,10 @@ erDiagram
   users ||--o{ issue_supports : "supports"
   users ||--o{ notifications : "receives"
   issues ||--o{ notifications : "about"
+  issues ||--o{ repair_checks : "visited after the repair"
+  users |o--o{ repair_checks : "visits (checked_by)"
+  issues ||--o{ repair_answers : "is it fixed?"
+  users ||--o{ repair_answers : "answers"
   issues }o..o{ photos : "photo_url / resolved_photo_url → name"
   otp_codes }o..|| users : "target = email / phone (no FK)"
 
@@ -49,7 +53,28 @@ erDiagram
     date due_date
     int support_count
     uuid client_ref
+    timestamp resolved_at
+    string responsible_type "contractor | agency | city"
+    string responsible_name
+    date liable_until
     timestamp created_at
+  }
+  repair_checks {
+    uuid id PK
+    uuid issue_id FK
+    string kind "day_30 | day_90 | liability | resident | manual"
+    date due_on
+    string result "holding | failed | unclear | not_found"
+    text note
+    string photo_url
+    int distance_m
+    uuid checked_by FK
+    timestamp checked_at
+  }
+  repair_answers {
+    uuid issue_id PK
+    uuid user_id PK
+    bool fixed
   }
   issue_supports {
     uuid issue_id PK
@@ -157,6 +182,8 @@ Every account has at least one way to sign in: an email with a password, a phone
 | `due_date` | date, nullable | Target resolution date. Staff only. Unresolved past this date (or, without one, older than 7 days) counts as overdue |
 | `support_count` | integer | How many people said "I see this too". Kept in step with `issue_supports` in the same transaction |
 | `client_ref` | UUID, nullable | The app's own id for the report, unique per reporter, so sending it twice saves it once. Never returned |
+| `resolved_at` | timestamp, nullable | When it was last resolved; null while it is not |
+| `responsible_type`, `responsible_name`, `liable_until` | string(12), string(120), date; nullable | Who must act if the repair fails, and the end of a contractor's defect liability. Staff only |
 | `created_at` | timestamp | No `updated_at`; changes are recorded in `issue_updates` |
 
 Indexed on `created_at`, `(status, created_at)`, `user_id`, `assigned_to` and `(latitude, longitude)`.
@@ -191,6 +218,14 @@ Photos are linked to issues by URL, not by foreign key: `issues.photo_url`, `iss
 ### `issue_supports`
 
 One row per person and issue: "I see this too". Primary key `(issue_id, user_id)`; both `ON DELETE CASCADE`.
+
+### `repair_checks`
+
+Visits to finished repairs ([Repair checks](repair-checks.md)), planned with `kind` and `due_on` and filled in with `result`, `note`, `photo_url`, `distance_m`, `checked_by` and `checked_at`. `repaired_at`, `responsible_type` and `responsible_name` are copies from the time of the repair and the visit. A partial unique index allows one open visit of each kind per issue. `ON DELETE CASCADE` with the issue; `checked_by` becomes null if the account is removed.
+
+### `repair_answers`
+
+"Is it really fixed?": one row per person and issue, about the current repair. Cleared when the issue is reopened; deleted with the issue or the account.
 
 ### `notifications`
 
@@ -233,6 +268,7 @@ There is no separate migration tool. On start-up (`apps/api/src/config/schema.js
 2. Adds any column a model has but the table lacks, using the model's default for existing rows.
 3. Drops `NOT NULL` on `users.email` and `users.password` (made optional for phone/Google accounts).
 4. Creates missing indexes (`CREATE INDEX IF NOT EXISTS`).
+5. Fills in `issues.resolved_at` from the timeline where an older version left it empty.
 
 When several instances start together, a PostgreSQL advisory lock lets one do this while the others wait.
 

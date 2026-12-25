@@ -20,13 +20,14 @@ const INDEXES = [
   'CREATE UNIQUE INDEX IF NOT EXISTS issues_user_client_ref ON issues (user_id, client_ref) WHERE client_ref IS NOT NULL',
 ];
 
-// resolved_at of issues that a version without that column resolved or reopened.
+// Issues that a version without resolved_at and repair checks resolved or reopened.
 // Changes nothing on later starts.
 const DATA_FIXES = [
   `UPDATE issues SET resolved_at = COALESCE(
       (SELECT MAX(created_at) FROM issue_updates u WHERE u.issue_id = issues.id AND u.to_status = 'Resolved'), created_at)
     WHERE status = 'Resolved' AND resolved_at IS NULL`,
   `UPDATE issues SET resolved_at = NULL WHERE status <> 'Resolved' AND resolved_at IS NOT NULL`,
+  `DELETE FROM repair_checks WHERE result IS NULL AND issue_id IN (SELECT id FROM issues WHERE status <> 'Resolved')`,
 ];
 
 // Any number; every instance must use the same one.

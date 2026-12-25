@@ -83,6 +83,8 @@ Everything arriving at the API — headers, bodies, files, EXIF, OAuth redirects
 | T22 | Someone else opens a "my data" link | Information disclosure | 192-bit random code, works once, 2 minutes, stored hashed | The link is in the phone's browser history, but no longer works |
 | T23 | Someone with an unlocked phone deletes the account | Denial of service | Password asked again; staff accounts refused | Accounts without a password confirm by typing DELETE |
 | T24 | Fake accounts inflate "I see this too" | Tampering | One per account, not on one's own report; the number never changes status or priority by itself | Many accounts can still push a report up the *Most supported* list |
+| T25 | A repair is reported as holding, or as failed, without anyone looking | Tampering | Photo required; position stored with its distance; visitor's name and time recorded; the finding is public, so residents can contradict it | The photo may be of another place; compare it with the earlier ones |
+| T26 | A notice accuses the wrong contractor | Tampering | Names are visible to staff only; the draft contains only what is on record and must be sent by a person; changes of the responsible party are in the activity log | Depends on what staff enter |
 
 ## Prioritised improvements
 

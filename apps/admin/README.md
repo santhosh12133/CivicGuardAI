@@ -26,10 +26,11 @@ Sign in with a staff or admin account (`npm run create-staff` in `apps/api/`). C
 ```text
 src/
 ├── api/api.js        axios client: token storage, silent refresh, sign-out on expiry
-├── pages/            Login, Overview (stats + charts), Dashboard (issue list), MapView, IssueDetails, Staff, Activity
+├── pages/            Login, Overview (stats + charts), Dashboard (issue list), MapView, RepairChecks, IssueDetails, Staff, Activity
 ├── components/       Sidebar, Topbar, NotificationBell, ErrorBoundary, IssueMap (Leaflet + OpenStreetMap)
 ├── theme/            Brand theme, light/dark mode
 ├── categories.js     category labels
+├── repairs.js        words for repair checks
 └── App.jsx           routes and the protected layout
 ```
 
@@ -38,6 +39,7 @@ src/
 | `/login` | Sign in, forgot password, Google | Public |
 | `/` | Overview: counts, trend charts, workload | Staff, admin |
 | `/issues` | Issue list with filters (status, category, assignee, priority, overdue), search, sorting and CSV export; filters and search are kept in the address | Staff, admin |
+| `/checks` | Repair checks: visits due, upcoming and done | Staff, admin |
 | `/map` | All issues on a map | Staff, admin |
 | `/issue/:id` | Issue detail and updates | Staff, admin |
 | `/staff` | Staff management | Admin |

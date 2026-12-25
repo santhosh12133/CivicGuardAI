@@ -26,6 +26,7 @@ Citizens report potholes, broken streetlights, garbage and drainage problems fro
 | Report an issue: photo, category, location | Change status and category, post notes, upload a resolution photo |
 | See what is already reported nearby and tap **I see this too** | Assign, prioritise and set due dates; map of the city; CSV export |
 | Follow **My Reports**, their timeline and notifications | Overview: backlog, overdue, needs review, average time to resolve |
+| After a repair, answer **Is it really fixed?** | Visit every repair again after 30 and 90 days; draft a notice to the contractor or agency that must act |
 | Browse and search all issues | Add staff, change roles, reset passwords, read the activity log (admins) |
 | Download my data, delete my account | Notified when an issue is assigned to them |
 
@@ -33,6 +34,7 @@ Citizens report potholes, broken streetlights, garbage and drainage problems fro
 
 - **Evidence checks** — embedded capture date ≤ 24 h, photo GPS ≤ 200 m from the reporter, camera metadata required, perceptual-hash duplicate detection. Staff see what each photo proved and which reports may be the same problem; the public sees photos without their metadata ([details](docs/architecture/evidence-validation.md)).
 - **Secure sessions** — 15-minute access tokens, rotating refresh tokens with reuse detection, real sign-out and "sign out everywhere", account lockout ([details](docs/architecture/authentication.md)).
+- **"Resolved" is checked** — every repair is visited again with a photo; if the damage is back the issue opens again, with who is liable and until when ([details](docs/architecture/repair-checks.md)).
 - **Built for a whole city** — lists, search and map are paged in the database (0.1 s with 50,000 reports), photos are shrunk in native threads, a lost connection never makes a second report, and deploys finish the requests in progress ([figures](docs/architecture/overview.md#scaling-and-performance)).
 - **One-click AWS deployment** — CloudFormation + GitHub Actions with OpenID Connect: no AWS keys anywhere ([guide](docs/deployment/aws.md)).
 - **Tested end to end** — API integration tests on PostgreSQL, Playwright for the portal and Maestro on an Android emulator on every pull request.

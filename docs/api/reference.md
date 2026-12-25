@@ -52,6 +52,13 @@ The CivicFix REST API, used by the admin portal and the Android app.
 | POST, DELETE | `/api/issues/:id/support` | Signed in | "I see this too", or not any more |
 | PUT | `/api/issues/:id` | Staff, admin | Update status, category, note, photo, priority, assignee, due date |
 | DELETE | `/api/issues/:id` | Admin | Delete an issue and its photos |
+| POST | `/api/issues/:id/repair-answer` | The reporter and supporters | "Is it really fixed?" |
+| POST | `/api/issues/:id/repair-checks` | Staff, admin | Plan another visit to a repair |
+| GET, POST | `/api/issues/:id/notice` | Staff, admin | Draft a notice to whoever must act; record that it was sent |
+| GET | `/api/repair-checks` | Staff, admin | Visits that are due, upcoming or done |
+| GET | `/api/repair-checks/counts` | Staff, admin | How many are due and upcoming |
+| GET | `/api/repair-checks/parties` | Staff, admin | Contractors and agencies named before |
+| POST | `/api/repair-checks/:id/result` | Staff, admin | Record what a visit found |
 | GET | `/api/audit` | Admin | Who did what in the portal |
 
 ## 2. Authentication
@@ -172,6 +179,9 @@ Issue reads are public, but responses depend on who is asking (send the bearer t
 | `reporter` (`{ id, name, email }`) and `user_id` | — | — | ✓ |
 | Triage: `priority`, `assigned_to`, `assignee` (`{ id, name }`), `due_date`, `is_overdue` | — | — | ✓ |
 | Evidence: `review_reasons`, `evidence`, `reviewer` (`{ id, name }`), `reviewed_by`, `reviewed_at`; on a single issue also `possible_duplicates` | — | — | ✓ |
+| `resolved_at`, `can_confirm_repair` | ✓ | ✓ | ✓ |
+| `my_repair_answer` (`true`, `false` or `null`; only when `can_confirm_repair`) | supporters | ✓ | their own |
+| Repair: `responsible`; on a single issue also `repair_checks`, `repair_answers`, `earlier_repairs` | — | — | ✓ |
 | Timeline author name of a citizen | hidden (`null`) | ✓ (their own) | ✓ |
 | Timeline author name of staff/admin | ✓ | ✓ | ✓ |
 
@@ -259,6 +269,14 @@ Staff and admin only (`401` without a token, `403` for citizens).
     "reported": 30, "resolved": 18, "avgResolutionHours": 40.2,
     "byCategory": { "pothole": 11, "...": 0 },
     "daily": [{ "date": "2026-10-25", "reported": 1, "resolved": 0 }, "… one entry per day …"]
+  },
+  "repairs": {
+    "due": 3, "upcoming": 17,
+    "visited": { "holding": 9, "failed": 2, "unclear": 1, "not_found": 0 },
+    "after30Days": { "holding": 7, "failed": 1 }, "after90Days": { "holding": 2, "failed": 1 },
+    "residents": { "fixed": 6, "notFixed": 2 },
+    "closures": { "total": 18, "withPhoto": 15 },
+    "byResponsible": [{ "type": "contractor", "name": "Example Constructions", "holding": 4, "failed": 2 }]
   }
 }
 ```
@@ -266,6 +284,7 @@ Staff and admin only (`401` without a token, `403` for citizens).
 - `needsReview` counts unresolved flagged issues.
 - `overdue` counts unresolved issues past their `due_date`, or without one, open for more than 7 days.
 - `avgResolutionHours` is the mean time from report to first "Resolved" for issues resolved now (`null` if none); `range.avgResolutionHours` is the same for issues first resolved within the range.
+- `repairs` counts visits `due` and `upcoming` now and, within the range, what visits found (`visited`, `after30Days`, `after90Days`), residents' answers (`residents`), closures and how many have a photo of the work (`closures`), and results per responsible party (`byResponsible`, at most 10).
 - `range.daily` has an entry for every day, including days with nothing reported. "Resolved" counts each issue once, on the day it was first resolved.
 - Invalid dates, reversed or too-long ranges, and unknown time zones return `400`.
 
@@ -376,11 +395,18 @@ Optional fields include:
   "priority": "high",
   "assigned_to": "<user id of a staff member or admin>",
   "due_date": "2026-11-30",
-  "needs_review": false
+  "needs_review": false,
+  "responsible_type": "contractor",
+  "responsible_name": "Example Constructions",
+  "liable_until": "2027-06-30"
 }
 ```
 
 Triage fields: `priority` is `low`, `normal`, `high` or `urgent`; `assigned_to` must be a staff member or admin (`""` or `null` unassigns); `due_date` is YYYY-MM-DD (`""` or `null` clears it). They are internal and add no timeline entry.
+
+Responsible party: `responsible_type` is `contractor`, `agency` or `city`; `responsible_name` has up to 120 characters; `liable_until` is the end of a contractor's defect liability period (YYYY-MM-DD). `""` or `null` clears each. Also internal.
+
+Changing the status to `Resolved` sets `resolved_at` and plans [visits to the repair](#repair-checks). Changing it back clears `resolved_at` and the resolution photo (it stays in the timeline) and cancels the visits.
 
 `needs_review: false` marks the evidence as reviewed by the signed-in person; `true` puts the report back in the review queue. Also internal.
 
@@ -399,6 +425,25 @@ admin
 ```
 
 This endpoint must reject authenticated citizens and staff. It also deletes the issue's timeline and photos.
+
+### Repair checks
+
+A resolved issue is visited again 30 and 90 days after the repair. A contractor's work is also visited 30 days before `liable_until`, and staff or residents can ask for more visits. If the damage is back, the issue opens again ([how it works](../architecture/repair-checks.md)).
+
+| Method and path | Body or parameters | Result |
+|---|---|---|
+| `GET /api/repair-checks` | `state` (`due` by default, `upcoming`, `done`), `category`, `limit` 1–100 (default 20), `offset` | Visits with their issue and `earlier_reports` (the same category within 50 m in the year before); `X-Total-Count`. What residents reported comes first, then the longest overdue |
+| `GET /api/repair-checks/counts` | | `{ due, upcoming }` |
+| `GET /api/repair-checks/parties` | | `[{ type, name }]`, most used first |
+| `POST /api/repair-checks/:id/result` | `multipart/form-data`: `result` (`holding`, `failed`, `unclear`, `not_found`), `image`, `note` (up to 900 characters), `latitude`, `longitude` | The issue. `400` without a photo for `holding` or `failed`; `409` if someone recorded it already; `404` if the issue was reopened meanwhile |
+| `POST /api/issues/:id/repair-checks` | `{ due_on, reason }` | `201` and the issue. Replaces a visit planned this way before. `409` unless the issue is resolved |
+| `POST /api/issues/:id/repair-answer` | `{ fixed: true \| false }` | `{ my_repair_answer }`. `403` for people who neither reported nor support the issue, `409` unless it is resolved. A `false` plans a visit for today; answers can be changed |
+| `GET /api/issues/:id/notice` | | `{ kind, to, subject, body }`: a draft for the contractor (while liable), the agency or the city's own crew |
+| `POST /api/issues/:id/notice` | `{ kind, to, text }` | `201`. Records in the activity log that it was sent. The API sends nothing itself |
+
+`holding` and `failed` appear in the public timeline with the note and photo, and the people who follow the issue are notified. `unclear` and `not_found` are only for staff.
+
+A visit in `repair_checks` is `{ id, kind, due_on, reason, result, note, photo_url, distance_m, repaired_at, checked_at, checked_by }`; `kind` is `day_30`, `day_90`, `liability`, `resident` or `manual`, and `result` is `null` until someone has looked. `earlier_repairs` lists up to five repairs of the same category within 50 m in the two years before the report, each with `days_before`, `distance_m` and `responsible`.
 
 ### Notifications
 
@@ -419,7 +464,9 @@ Admin only. The activity log, newest first: `limit` 1–100 (default 50), `offse
 | `action` | Recorded when |
 |---|---|
 | `staff.created`, `staff.role_changed`, `staff.password_reset` | An admin manages an account |
-| `issue.triaged` | Priority, assignee or due date changes (`details` has the old and new values) |
+| `issue.triaged` | Priority, assignee, due date or responsible party changes (`details` has the old and new values) |
+| `repair.checked`, `repair.check_planned` | A visit is recorded, or planned by staff |
+| `notice.sent` | A notice is recorded as sent (`details` has the recipient and the text) |
 | `issue.reviewed` | Evidence is marked as reviewed or sent back |
 | `issue.deleted` | An admin deletes an issue |
 | `issues.exported` | Someone downloads the CSV (`details` has the filters and number of rows) |

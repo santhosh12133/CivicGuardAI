@@ -52,11 +52,11 @@ apps/api/
     ├── config/            db.js (Sequelize + TLS), schema.js (additive schema sync)
     ├── constants/         issue categories
     ├── routes/            URL → validation → controller (express-validator)
-    ├── controllers/       auth, issues, notifications, account (request handling)
+    ├── controllers/       auth, issues, repair checks, notifications, account (request handling)
     ├── middleware/        request id and log, auth, rate limiter, upload (multer), error handler
     ├── models/            Sequelize models and associations
     ├── services/          sessions, OTP codes, email/SMS, Google, AWS SigV4, evidence, photo processing,
-    │                      issue queries, notifications, audit log, daily clean-up
+    │                      issue queries, repair checks, notifications, audit log, daily clean-up
     └── utils/             EXIF/photo dates, pHash, geocoding, photo store, CSV, serialisers
 ```
 
@@ -113,7 +113,10 @@ stateDiagram-v2
   Open --> InProgress
   InProgress --> Resolved: optional resolution photo
   Open --> Resolved
+  Resolved --> Open: a visit finds the damage back
 ```
+
+A resolved issue is visited again after 30 and 90 days and opens again if the damage is back: [Repair checks](repair-checks.md).
 
 New reports always start `Open`. Staff and admins may set any of the three statuses at any time (including reopening); a photo uploaded while the issue is, or becomes, `Resolved` is stored as the resolution photo.
 
@@ -161,6 +164,7 @@ Full detail: [Deploy on AWS](../deployment/aws.md) and [`infra/aws/`](../../infr
 | Photo processing | Two at a time per task in native threads; about 0.4 s for a 12 MP photo | More CPU per task, or more tasks |
 | Duplicate detection | PostgreSQL compares a new photo's pHash with every stored hash | Linear: about 0.35 s for 300,000 issues; index or bucket hashes beyond that |
 | Photo storage | Bytes in PostgreSQL (typically 0.2–0.6 MB per photo), served by the API with a 1-day cache header | Move to S3 + CloudFront when the database grows past a few tens of GB ([ADR 0003](decisions/0003-store-photos-in-postgresql.md)) |
+| Repair checks | Two or three rows per resolved issue; the list is paged | Not a concern at city scale |
 | Database | `db.t4g.micro`, single AZ | Set `DB_INSTANCE_CLASS`; enable Multi-AZ for higher availability |
 
 Measured with 50,000 reports on two CPU cores (API, PostgreSQL and the load on one machine), before and after paging and native photo processing:

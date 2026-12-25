@@ -71,8 +71,15 @@ test('issues resolved or reopened by a version without resolved_at are put right
       replacements: { issue: id(1), at },
     });
   }
+  for (const issue of [id(3), id(4)]) {
+    await sequelize.query(`INSERT INTO repair_checks (id, issue_id, kind, due_on, created_at) VALUES (gen_random_uuid(), :issue, 'day_30', '2026-05-05', now())`, {
+      replacements: { issue },
+    });
+  }
   await syncSchema();
   await syncSchema();
+  const [checks] = await sequelize.query('SELECT issue_id FROM repair_checks');
+  assert.deepEqual(checks, [{ issue_id: id(4) }], 'no visit to something that is not repaired');
   const [rows] = await sequelize.query(
     `SELECT to_char(resolved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day FROM issues WHERE id::text LIKE '2222%' ORDER BY id`
   );

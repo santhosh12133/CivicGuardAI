@@ -4,6 +4,27 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-25
+
+### Added
+
+- **Repair checks:** every resolved issue is visited again after 30 and 90 days, and a contractor's work once more before the liability ends. Staff record what they find with a photo and their position, on a phone if they like. If the damage is back, the issue opens again and the people who follow it are told.
+- **Who must act:** a contractor (with the end of the defect liability period), another agency or the city, with a draft notice or work order to edit, print and record as sent.
+- **"Is it really fixed?"** in the app for people who reported or support a repaired issue. A "no" puts a visit at the top of the staff's list.
+- New reports show staff the repairs made at the same spot in the past two years.
+- The overview shows how many repairs held after 30 and 90 days, what residents say, how many issues were closed with a photo, and the results per contractor.
+- **API:** `/api/repair-checks`, `/api/issues/:id/repair-checks`, `/repair-answer` and `/notice`; `responsible_type`, `responsible_name` and `liable_until` on `PUT /api/issues/:id`; `resolved_at`.
+
+### Changed
+
+- Reopening an issue removes its resolution photo from the issue (it stays in the timeline), so an old photo no longer looks like proof of a new repair.
+- Two people changing the status at the same moment now produce one timeline entry and one notification.
+- The CSV export has columns for the responsible party and the liability date.
+
+### Operational
+
+- New tables `repair_checks` and `repair_answers` and new `issues` columns are created on start-up (`DB_SYNC=true`), and `resolved_at` is filled in from the timeline. Issues resolved before this version get no visits by themselves.
+
 ## [1.1.0] - 2026-12-25
 
 Everything since the first test builds (1.0.0).
@@ -60,6 +81,7 @@ Everything since the first test builds (1.0.0).
 - A repeated query parameter caused a `500`.
 - After one failed address lookup, reports near that spot had no address for a whole day.
 - A one-time code sent twice at the same moment could be accepted twice.
+- **Android app:** the "Password changed" message covered the **Sign out** button.
 - Reports without a photo were accepted as if verified; they are now flagged for review.
 - Photos whose GPS the phone had blanked to `0,0` were rejected as thousands of kilometres away.
 - A report and its first timeline entry, or an update and its entry, can no longer be saved only in part.
