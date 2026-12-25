@@ -13,6 +13,7 @@ Complaints by phone or paper are hard to verify, easy to lose, and give citizens
 | Citizens | A simple Android app: take a photo, pick a category, submit; follow the report's progress and see the resolution photo |
 | Staff | One queue of verified, located reports with filters, a review flag for doubtful evidence, and a public timeline to record progress |
 | City engineers | Every repair looked at again after 30 and 90 days, reopened if the damage is back, with the contractor or agency that must act and a draft notice |
+| City offices | The city's own closed complaints read from a file: which closing notes do not say that the work was done, which repairs are likely to come back, and who has to act |
 | Administrators | Statistics on volumes, backlog and resolution time; control over who has staff access |
 | The public | Transparency: every report, status change and staff note is visible |
 
@@ -49,6 +50,8 @@ What makes reports trustworthy: the server checks every photo's embedded date (t
 | Overview | Counts by status, needs review, overdue, assigned to me and unassigned (each links to the filtered list); reported-vs-resolved trend for 7/30/90 days; status chart; categories; open work by priority; whether repairs held, and whose; workload per person |
 | Issues | Table with status, category, priority, assignee, due date, reporter; filters for status, category, assignee (me / unassigned / person), priority, overdue and needs review; search; sorting; filters and search are kept in the address, so a view can be shared; CSV export; overdue rows highlighted |
 | Repair checks | Visits that are due, upcoming and done, with the reason, earlier reports at the spot and who is responsible; record a visit from a phone with camera and position |
+| City records | Closed complaints worth a look, with the reason and the words that decided; a draft in English and Kannada to approve or reject; visits; passing on to another agency; wards to inspect first; contractors; files; rules, rain, prediction and backup tests |
+| Ward trials | Two sealed lists, visits, a second engineer, a daily log, and a report to sign |
 | Map | All issues on OpenStreetMap, coloured by status (urgent ringed in red), filtered by status and category; each dot opens its issue |
 | Issue detail | Photo, location map, reporter, timeline; evidence (what the photo proved, why it needs review, possible duplicates) with "Mark as reviewed"; assign (or "Assign to me"), priority and due date (internal); change status and category; add a note for the citizen; upload a resolution photo; the repair's visits, earlier repairs at the spot, the responsible party and a draft notice or work order; delete (admin) |
 | Everywhere | Light and dark mode (remembered per browser); works on tablets and phones; a bell with issues newly assigned to you |
@@ -81,16 +84,15 @@ journey
 In scope today:
 
 - Android app (APK distributed through GitHub Releases); the code is Expo/React Native, so an iOS build is possible but not set up or tested.
-- One municipality per deployment; English interface.
+- One municipality per deployment; English interface. Drafts of letters also in Kannada.
 - Categories are fixed in code ([data model](../architecture/data-model.md#issues)).
 
 Not in scope yet (candidates for the roadmap):
 
 - Push or email notifications (the app shows changes when it is opened)
-- Predicting which repairs will fail, reading closing notes from other systems, comparing photos automatically
-- Connections to city systems (complaints, contracts, weather); staff enter who is responsible
+- Live connections to city systems; their files are read instead
 - Departments and SLAs per category (issues can be assigned to people, with due dates)
-- Multiple languages
+- The app and the portal in other languages
 - Public web page for citizens without the app
 
 ## Non-functional goals

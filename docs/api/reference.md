@@ -59,6 +59,11 @@ The CivicFix REST API, used by the admin portal and the Android app.
 | GET | `/api/repair-checks/counts` | Staff, admin | How many are due and upcoming |
 | GET | `/api/repair-checks/parties` | Staff, admin | Contractors and agencies named before |
 | POST | `/api/repair-checks/:id/result` | Staff, admin | Record what a visit found |
+| POST, PUT | `/api/issues/:id/handover` | Staff, admin | Pass an issue to another agency; add their number |
+| POST | `/api/issues/:id/handover/confirm`, `/return` | Staff, admin | They repaired it (with a photo), or sent it back |
+| POST | `/api/issues/compare-photos` | Staff, admin | Is it the same spot, and what has changed? |
+| GET, POST, PUT | `/api/city/…` | Staff, admin | The city's own files and what follows from them ([below](#city-records)) |
+| GET, POST, PUT | `/api/trials/…` | Staff, admin | Ward trials ([below](#ward-trials)) |
 | GET | `/api/audit` | Admin | Who did what in the portal |
 
 ## 2. Authentication
@@ -181,7 +186,7 @@ Issue reads are public, but responses depend on who is asking (send the bearer t
 | Evidence: `review_reasons`, `evidence`, `reviewer` (`{ id, name }`), `reviewed_by`, `reviewed_at`; on a single issue also `possible_duplicates` | — | — | ✓ |
 | `resolved_at`, `can_confirm_repair` | ✓ | ✓ | ✓ |
 | `my_repair_answer` (`true`, `false` or `null`; only when `can_confirm_repair`) | supporters | ✓ | their own |
-| Repair: `responsible`; on a single issue also `repair_checks`, `repair_answers`, `earlier_repairs` | — | — | ✓ |
+| Repair: `responsible`, `urgency`, `urgency_reasons`, `suggested_priority`, `risk`, `risk_reasons`; on a single issue also `repair_checks`, `repair_answers`, `earlier_repairs`, `handovers` | — | — | ✓ |
 | Timeline author name of a citizen | hidden (`null`) | ✓ (their own) | ✓ |
 | Timeline author name of staff/admin | ✓ | ✓ | ✓ |
 
@@ -204,7 +209,7 @@ Query parameters (all optional):
 | `overdue` | `true` | Staff only: unresolved and past `due_date`, or (without one) open for more than 7 days |
 | `unresolved` | `true` | `Open` and `In Progress` |
 | `q` | up to 100 characters | Every word must appear in the title, description, address or category (for staff also the reporter's name) |
-| `sort` | `newest`, `oldest`, `supported`, `priority`, `due` | `priority` and `due` are staff only |
+| `sort` | `newest`, `oldest`, `supported`, `priority`, `due`, `urgency` | `priority`, `due` and `urgency` are staff only |
 | `limit` | 1–100 | Page size. The `X-Total-Count` header then says how many issues match in all |
 | `offset` | 0 or more | How many to skip |
 
@@ -276,6 +281,7 @@ Staff and admin only (`401` without a token, `403` for citizens).
     "after30Days": { "holding": 7, "failed": 1 }, "after90Days": { "holding": 2, "failed": 1 },
     "residents": { "fixed": 6, "notFixed": 2 },
     "closures": { "total": 18, "withPhoto": 15 },
+    "assigned": { "total": 21, "medianHours": 5.5 },
     "byResponsible": [{ "type": "contractor", "name": "Example Constructions", "holding": 4, "failed": 2 }]
   }
 }
@@ -284,7 +290,7 @@ Staff and admin only (`401` without a token, `403` for citizens).
 - `needsReview` counts unresolved flagged issues.
 - `overdue` counts unresolved issues past their `due_date`, or without one, open for more than 7 days.
 - `avgResolutionHours` is the mean time from report to first "Resolved" for issues resolved now (`null` if none); `range.avgResolutionHours` is the same for issues first resolved within the range.
-- `repairs` counts visits `due` and `upcoming` now and, within the range, what visits found (`visited`, `after30Days`, `after90Days`), residents' answers (`residents`), closures and how many have a photo of the work (`closures`), and results per responsible party (`byResponsible`, at most 10).
+- `repairs` counts visits `due` and `upcoming` now and, within the range, what visits found (`visited`, `after30Days`, `after90Days`), residents' answers (`residents`), closures and how many have a photo of the work (`closures`), how long half of the reports waited until they were first given to somebody (`assigned`), and results per responsible party (`byResponsible`, at most 10).
 - `range.daily` has an entry for every day, including days with nothing reported. "Resolved" counts each issue once, on the day it was first resolved.
 - Invalid dates, reversed or too-long ranges, and unknown time zones return `400`.
 
@@ -406,7 +412,7 @@ Triage fields: `priority` is `low`, `normal`, `high` or `urgent`; `assigned_to` 
 
 Responsible party: `responsible_type` is `contractor`, `agency` or `city`; `responsible_name` has up to 120 characters; `liable_until` is the end of a contractor's defect liability period (YYYY-MM-DD). `""` or `null` clears each. Also internal.
 
-Changing the status to `Resolved` sets `resolved_at` and plans [visits to the repair](#repair-checks). Changing it back clears `resolved_at` and the resolution photo (it stays in the timeline) and cancels the visits.
+Changing the status to `Resolved` sets `resolved_at` and plans [visits to the repair](#repair-checks). Changing it back clears `resolved_at` and the resolution photo (it stays in the timeline) and cancels the visits. While another agency has the issue, `Resolved` returns `409`: record their confirmation instead.
 
 `needs_review: false` marks the evidence as reviewed by the signed-in person; `true` puts the report back in the review queue. Also internal.
 
@@ -438,12 +444,51 @@ A resolved issue is visited again 30 and 90 days after the repair. A contractor'
 | `POST /api/repair-checks/:id/result` | `multipart/form-data`: `result` (`holding`, `failed`, `unclear`, `not_found`), `image`, `note` (up to 900 characters), `latitude`, `longitude` | The issue. `400` without a photo for `holding` or `failed`; `409` if someone recorded it already; `404` if the issue was reopened meanwhile |
 | `POST /api/issues/:id/repair-checks` | `{ due_on, reason }` | `201` and the issue. Replaces a visit planned this way before. `409` unless the issue is resolved |
 | `POST /api/issues/:id/repair-answer` | `{ fixed: true \| false }` | `{ my_repair_answer }`. `403` for people who neither reported nor support the issue, `409` unless it is resolved. A `false` plans a visit for today; answers can be changed |
-| `GET /api/issues/:id/notice` | | `{ kind, to, subject, body }`: a draft for the contractor (while liable), the agency or the city's own crew |
-| `POST /api/issues/:id/notice` | `{ kind, to, text }` | `201`. Records in the activity log that it was sent. The API sends nothing itself |
+| `GET /api/issues/:id/notice` | `lang` (`en` by default, `kn`) | `{ kind, to, subject, body, lang }`: a draft for the contractor (while liable), the agency or the city's own crew |
+| `POST /api/issues/:id/notice` | `{ kind, to, text }`, or with `decision: "rejected"` and a `reason` | `201`. Records in the activity log that it was sent, or why not. The API sends nothing itself |
+| `POST /api/issues/:id/handover` | `{ agency, reference, sent_on, note }`; only `agency` is required | `201` and the issue, now `In Progress`. `409` if it is resolved or with an agency already |
+| `PUT /api/issues/:id/handover` | `{ reference, note }` | The issue. Their number often comes later |
+| `POST /api/issues/:id/handover/confirm` | `multipart/form-data`: `image` (required), `note` | The issue, now `Resolved`, with visits planned |
+| `POST /api/issues/:id/handover/return` | `{ note }` | The issue, with the city again |
+| `POST /api/issues/compare-photos` | `{ older, newer }`: URLs of stored photos | `{ same_place, shared, changes: [[x0, y0, x1, y1]], changed_share }` as parts of the newer photo. `503` without the helper service. Only a hint |
 
 `holding` and `failed` appear in the public timeline with the note and photo, and the people who follow the issue are notified. `unclear` and `not_found` are only for staff.
 
-A visit in `repair_checks` is `{ id, kind, due_on, reason, result, note, photo_url, distance_m, repaired_at, checked_at, checked_by }`; `kind` is `day_30`, `day_90`, `liability`, `resident` or `manual`, and `result` is `null` until someone has looked. `earlier_repairs` lists up to five repairs of the same category within 50 m in the two years before the report, each with `days_before`, `distance_m` and `responsible`.
+A visit in `repair_checks` is `{ id, kind, due_on, reason, result, note, photo_url, distance_m, repaired_at, checked_at, checked_by }`; `kind` is `day_30`, `day_90`, `liability`, `resident`, `manual`, `rain` or `random`, and `result` is `null` until someone has looked. `earlier_repairs` lists up to five repairs of the same category within 50 m in the two years before the report, each with `days_before`, `distance_m` and `responsible`.
+
+### City records
+
+How it works, and what it can and cannot tell: [City records](../architecture/city-records.md). All need staff; those marked ᴬ an admin.
+
+| Method and path | Body or parameters | Result |
+|---|---|---|
+| `POST /api/city/imports` ᴬ | `kind` (`complaints`, `works`, `answers`, `places`, `rain`) and for places `place_kind` (`school`, `hospital`, `bus_stop`) in the query; `file` as `multipart/form-data` (CSV, also gzip, at most 400 MB) | `202` and the job. It is read in the background |
+| `GET /api/city/imports`, `/:id` | | Jobs with `status` (`waiting`, `running`, `done`, `failed`), counts and `refused_reasons` |
+| `GET /api/city/imports/:id/refused.csv` | | The refused rows (up to 5,000) with line and reason |
+| `GET /api/city/summary` | | Totals, `by_reason`, wards |
+| `GET /api/city/records` | `list` (`waiting` by default, `agency`, `handled`, `all`), `reason`, `category`, `ward`, `q`, `limit`, `offset` | Closed complaints, the most telling reason first; `X-Total-Count` |
+| `GET /api/city/records.csv` | The same filters | Up to 5,000 rows as a spreadsheet. Recorded in the activity log |
+| `GET /api/city/records/:id` | | With `marks` (the words that decided), `drafts` in `en` and `kn`, `works`, `earlier_closures`, `handovers`, `visits`. `409` while the place is in a running trial |
+| `GET /api/city/records/:id/place` | | Only the place, for the visitor: no reason and no note |
+| `POST /api/city/records/:id/decision` | `{ decision: "approved", text, lang }` or `{ decision: "rejected", reason }` | The complaint. `409` when decided before |
+| `POST /api/city/records/:id/visits` | `multipart/form-data`: `result` (`damage`, `no_damage`, `cannot_tell`, `site_not_found`), `image` (required for the first two), `note`, `photo_no`, `latitude`, `longitude`, `client_ref` | `201` and the complaint. `damage` opens an issue (`issue_id`) |
+| `POST`, `PUT /api/city/records/:id/handover`, `POST …/confirm`, `…/return` | As for issues | The complaint. A confirmed repair with a position becomes a resolved issue that is visited again |
+| `GET`, `PUT` ᴬ `/api/city/note-rules`, `POST …/try` | `{ text }`; `{ note, rules }` | The rules; how one note is read |
+| `GET`, `POST /api/city/rain` | `{ day, mm }` | Rain per day; how many visits were planned |
+| `GET /api/city/wards` | `category` | Wards by the complaints to expect, with the test of the ranking |
+| `GET /api/city/contractors`, `/works` | `/works`: `latitude`, `longitude` | Scores from 100 checked repairs on; finished works near a place |
+| `GET /api/city/risk`, `POST …/learn` ᴬ | | The model's test results and monthly checks; `202` when learning starts, `503` without the helper service |
+| `GET /api/city/restore-tests` | | Tests of the backups |
+
+### Ward trials
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET`, `POST` ᴬ `/api/trials` | `{ name, wards, category, starts_on, working_days, ranked_sites, random_sites, second_sites, engineer_id, second_engineer_id }`; only `name` is required | Trials; `201` and the new one with its `seal`. `409` when there are not enough places |
+| `GET /api/trials/:id` | | Places, days, faults. Which list a place is from appears only when the trial is finished; the second engineer sees only their places |
+| `POST /api/trials/:id/sites/:number/visits` | As for city records | `201`. `409` for a second visit by the same role |
+| `PUT /api/trials/:id/days`, `POST …/faults`, `PUT …/faults/:id` | `{ day, used, note }`; `{ day, what, fixed, day_lost }` | The log |
+| `POST /api/trials/:id/finish` ᴬ | `{ reason }` when ended early | The report, with `sealed` |
 
 ### Notifications
 
@@ -466,7 +511,13 @@ Admin only. The activity log, newest first: `limit` 1–100 (default 50), `offse
 | `staff.created`, `staff.role_changed`, `staff.password_reset` | An admin manages an account |
 | `issue.triaged` | Priority, assignee, due date or responsible party changes (`details` has the old and new values) |
 | `repair.checked`, `repair.check_planned` | A visit is recorded, or planned by staff |
-| `notice.sent` | A notice is recorded as sent (`details` has the recipient and the text) |
+| `notice.sent`, `notice.rejected` | A notice is recorded as sent (`details` has the recipient and the text), or rejected with a reason |
+| `handover.sent`, `handover.updated`, `handover.confirmed`, `handover.returned` | Another agency gets an issue or complaint, and answers |
+| `city.file_read`, `city.exported` | A file from the city is read; the list to check is downloaded |
+| `city.draft_approved`, `city.draft_rejected`, `city.visited` | Someone decides about a complaint, or visits the place (in a trial without the result) |
+| `settings.note_rules`, `settings.rain`, `risk.learned` | The rules change, rain is entered, the prediction learns |
+| `trial.started`, `trial.finished` | A ward trial starts or ends |
+| `data.handed_out` | All records were copied in open formats |
 | `issue.reviewed` | Evidence is marked as reviewed or sent back |
 | `issue.deleted` | An admin deletes an issue |
 | `issues.exported` | Someone downloads the CSV (`details` has the filters and number of rows) |

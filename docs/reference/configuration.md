@@ -73,6 +73,11 @@ All optional; each is off until configured. Setup: [Sign-in providers](../deploy
 
 | Variable | Default | Description |
 |---|---|---|
+| `HELPER_URL` | — | Address of the [helper service](../../apps/ai/README.md), e.g. `http://civicfix-helper:8000`. It hides faces and number plates, compares photos and predicts repeat complaints. Empty: CivicFix works without these. Never give it a public address |
+| `HELPER_KEY` 🔒 | — | The key both sides share, the service's `AI_KEY`: at least 24 random characters |
+| `CITY_BOUNDS` | Bengaluru and around | `south,west,north,east` in degrees. Rows of the city's files with a place outside are refused |
+| `RAIN_URL` | — | Daily rain in mm from a weather service, asked once a day: a URL, with `{lat}` and `{lon}` for the middle of the city, that answers as [Open-Meteo](https://open-meteo.com) does (`daily.time`, `daily.precipitation_sum`), e.g. `https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&daily=precipitation_sum&past_days=3&forecast_days=1&timezone=Asia%2FKolkata`. Check its terms: Open-Meteo's free address is for non-commercial use. Empty: staff enter the rain or send a file |
+| `RANDOM_CHECK_ONE_IN` | `10` | How many repairs there are for each one that is looked at early at random. `0`: none |
 | `GEOCODING_ENABLED` | `true` | `false` skips the Nominatim reverse-geocoding call and stores `Location (lat, lon)` |
 | `LOG_REQUESTS` | `true` in production | One log line per request: method, path, status, time and request id. No address, query string or user |
 | `SHUTDOWN_TIMEOUT_MS` | `9000` | How long a stopping API waits for requests in progress. Keep it below the host's own limit (Docker 10 s, ECS 30 s) |
@@ -151,3 +156,4 @@ No AWS keys are stored in GitHub: workflows sign in to AWS through OpenID Connec
 - [ ] The database is the intended one and TLS is on
 - [ ] `VITE_API_URL` / `EXPO_PUBLIC_API_URL` point at the production API, not a LAN address
 - [ ] No `TEST_*` variables are set
+- [ ] The helper service, if used, is reachable only from the API, and `HELPER_KEY` is random

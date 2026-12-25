@@ -1,6 +1,6 @@
 # Architecture overview
 
-CivicFix is three applications around one API and one PostgreSQL database.
+CivicFix is an Android app and a portal around one API and one PostgreSQL database, with an optional helper service for photos and predictions.
 
 ```mermaid
 flowchart LR
@@ -10,13 +10,15 @@ flowchart LR
   end
 
   subgraph API["CivicFix API (Node.js 24 + Express)"]
-    routes["/api/auth · /api/issues<br/>/uploads/:name · /health"]
+    routes["/api/auth · /api/issues · /api/city<br/>/api/trials · /uploads/:name · /health"]
     mw["CORS · security headers · rate limits<br/>JWT + session check · role checks"]
     evidence["Evidence checks<br/>EXIF date + GPS · pHash"]
   end
 
   db[("PostgreSQL<br/>users · sessions · otp_codes<br/>issues · issue_updates · photos")]
 
+  helper["Helper service (Python)<br/>faces and plates · photo comparison<br/>repeat complaints. Keeps no data"]
+  files["The city's own files<br/>(CSV)"]
   nominatim["OpenStreetMap Nominatim<br/>(reverse geocoding)"]
   ses["Amazon SES<br/>(email codes)"]
   sns["Amazon SNS<br/>(SMS codes)"]
@@ -26,6 +28,8 @@ flowchart LR
   admin -- "HTTPS + Bearer token" --> routes
   routes --> mw --> evidence
   API --> db
+  files -- "sent by an admin" --> admin
+  API -. optional .-> helper
   API -. optional .-> nominatim
   API -. optional .-> ses
   API -. optional .-> sns
@@ -39,6 +43,7 @@ flowchart LR
 | API | [`apps/api/`](../../apps/api/README.md) | Accounts and sessions, issue lifecycle, evidence checks, photo storage and serving, statistics |
 | Admin portal | [`apps/admin/`](../../apps/admin/README.md) | Staff triage issues, change status/category, add notes and resolution photos; admins manage staff |
 | Android app | [`apps/mobile/`](../../apps/mobile/README.md) | Citizens sign up, report issues with a photo and location, follow their reports |
+| Helper service | [`apps/ai/`](../../apps/ai/README.md) | Hides faces and number plates, compares photos, predicts repeat complaints. Internal network only |
 | Infrastructure | [`infra/aws/`](../../infra/aws/README.md) | CloudFormation templates for AWS |
 | End-to-end tests | [`e2e/`](../../e2e/README.md) | Playwright (portal) and Maestro (Android) suites |
 
@@ -56,7 +61,8 @@ apps/api/
     ├── middleware/        request id and log, auth, rate limiter, upload (multer), error handler
     ├── models/            Sequelize models and associations
     ├── services/          sessions, OTP codes, email/SMS, Google, AWS SigV4, evidence, photo processing,
-    │                      issue queries, repair checks, notifications, audit log, daily clean-up
+    │                      issue queries, repair checks, the city's files and what follows from them,
+    │                      ward trials, notifications, audit log, regular work
     └── utils/             EXIF/photo dates, pHash, geocoding, photo store, CSV, serialisers
 ```
 
@@ -120,6 +126,10 @@ A resolved issue is visited again after 30 and 90 days and opens again if the da
 
 New reports always start `Open`. Staff and admins may set any of the three statuses at any time (including reopening); a photo uploaded while the issue is, or becomes, `Resolved` is stored as the resolution photo.
 
+### The city's own complaints
+
+An admin sends the city's CSV file; closing notes are read, the doubtful closures listed, visited or passed on, and damage opens a normal issue: [City records](city-records.md).
+
 ### Signing in
 
 Access tokens are short-lived JWTs tied to a server-side session; refresh tokens rotate on every use. Password, phone + SMS code and Google sign-in all end in the same session. Details: [Authentication](authentication.md).
@@ -165,6 +175,8 @@ Full detail: [Deploy on AWS](../deployment/aws.md) and [`infra/aws/`](../../infr
 | Duplicate detection | PostgreSQL compares a new photo's pHash with every stored hash | Linear: about 0.35 s for 300,000 issues; index or bucket hashes beyond that |
 | Photo storage | Bytes in PostgreSQL (typically 0.2–0.6 MB per photo), served by the API with a 1-day cache header | Move to S3 + CloudFront when the database grows past a few tens of GB ([ADR 0003](decisions/0003-store-photos-in-postgresql.md)) |
 | Repair checks | Two or three rows per resolved issue; the list is paged | Not a concern at city scale |
+| City files | Read in parts of 1,000 rows in the background: 13 lakh rows in about 70 s with 340 MB; the list, search and wards stay under half a second to a second with 11 lakh complaints | Search scans the matching text |
+| Helper service | One photo and one learning job at a time | A second container |
 | Database | `db.t4g.micro`, single AZ | Set `DB_INSTANCE_CLASS`; enable Multi-AZ for higher availability |
 
 Measured with 50,000 reports on two CPU cores (API, PostgreSQL and the load on one machine), before and after paging and native photo processing:

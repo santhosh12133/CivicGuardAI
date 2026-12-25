@@ -25,8 +25,8 @@ Details: [Authentication](../architecture/authentication.md).
 |---|---|
 | Anonymous | Read issues (without reporter details), categories, health |
 | Citizen | Report and support issues; see own reports and their timeline author names; own notifications; download own data; delete own account |
-| Staff | Everything a citizen can, plus view reporters, update issues, view statistics, export the list |
-| Admin | Everything staff can, plus delete issues, manage accounts and read the activity log |
+| Staff | Everything a citizen can, plus view reporters, update issues, view statistics, export the list, work with the city's records, visit places in a trial |
+| Admin | Everything staff can, plus delete issues, manage accounts, read the activity log, send city files, change the rules for notes, start and finish trials |
 
 - Roles are enforced in route definitions (`authorizeRoles('staff', 'admin')`) and read from the database on each request, never trusted from the token alone.
 - Public sign-up cannot create staff or admin accounts; an admin cannot change their own role.
@@ -45,6 +45,8 @@ Details: [Authentication](../architecture/authentication.md).
 | SQL | Sequelize parameterised queries; raw statements use fixed identifiers and bound values |
 | Spreadsheet export | Text that starts like a formula gets an apostrophe, so a report can't run code on a staff member's computer |
 | Flooding | At most `REPORTS_PER_HOUR` reports per account (default 20) |
+| City files | Admins only, CSV up to 400 MB read in parts; each row checked; columns with names and phone numbers not read |
+| Faces and number plates | Hidden by the [helper service](../../apps/ai/README.md) before a photo is stored, when it runs |
 | Evidence | Server-side checks; clients are untrusted ([Evidence validation](../architecture/evidence-validation.md)) |
 
 ### Transport and browser
@@ -68,7 +70,7 @@ Details: [Authentication](../architecture/authentication.md).
 - GitHub → AWS via OIDC; the deploy role trusts only `main` of this repository. No long-lived AWS keys exist.
 - The API task role may only send email (`ses:SendEmail`) and SMS (`sns:Publish`).
 - RDS: not publicly accessible (no public IP, in the default VPC), encrypted storage, deletion protection, automated backups; its security group accepts PostgreSQL connections only from inside the VPC.
-- Container runs as the image's non-root `node` user.
+- Containers run as non-root users. The helper service has no published port, no write access, no data and no secret but its key.
 
 ## Operator responsibilities
 

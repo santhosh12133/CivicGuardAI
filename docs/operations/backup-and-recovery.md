@@ -7,6 +7,7 @@ All CivicFix state — accounts, sessions, issues, timelines and photos — is i
 | Hosting | Backups | Point-in-time restore | Retention |
 |---|---|---|---|
 | AWS RDS | Automated daily snapshots + transaction logs | Yes, to any second within the retention window (typically up to ~5 minutes ago) | `DB_BACKUP_DAYS` (default 7). Deleting the stack keeps a final snapshot |
+| Own server (Docker Compose) | Daily dump at 03:10 in `/var/backups/civicfix` (`deploy/backup.sh`), tested every quarter | No | 7 days. **On the same machine: copy them elsewhere** |
 | Render (free) | None on the free plan | No | — Take your own `pg_dump` |
 
 | Objective | Target on AWS |
@@ -46,6 +47,27 @@ Twice a year, and after major infrastructure changes:
 3. Open a restored photo (`SELECT name, size FROM photos ORDER BY created_at DESC LIMIT 1;`).
 4. Delete `civicfix-db-drill`.
 5. Record the date, duration and any problems in [Production readiness](production-readiness.md).
+
+## Restore test on your own server
+
+`setup-server.sh` installs a job that runs `deploy/restore-test.sh` on the 2nd of January, April, July and October. It restores the newest backup into a separate, temporary database, compares it with the live one, reads photos back, deletes the copy and records the result. The live data is only read. It fails when there is no backup, when the newest is more than two days old, when a table is missing or when the copy is much smaller. Results: portal → **City records → Rules and rain**, and `/var/log/civicfix-backup.log`.
+
+```bash
+sudo /opt/civicfix/deploy/restore-test.sh                      # test the newest backup now
+sudo /opt/civicfix/deploy/restore-test.sh /path/to/db-x.dump   # or another one
+```
+
+It needs free disk space for a second copy of the database.
+
+## Handing over the records
+
+For the city, at the end of a contract or on request:
+
+```bash
+sudo /opt/civicfix/deploy/hand-over-data.sh
+```
+
+It writes `civicfix-records-<date>.tar.gz`: every table as CSV, photos as JPEG, the rules for closing notes, a README that explains the columns and SHA-256 sums. CivicFix keeps running and nothing is deleted. Residents' accounts and contact details, passwords, and the places of a trial that is still running are not in it. It does have addresses and photos: hand it over in person or encrypted. Without Docker: `npm run hand-over-data -- <empty folder>` in `apps/api/`. This copy is for reading elsewhere; to move CivicFix itself, use a backup.
 
 ## Manual backups (any host)
 

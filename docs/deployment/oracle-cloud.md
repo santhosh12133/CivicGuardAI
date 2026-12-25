@@ -15,15 +15,15 @@ Only Caddy is reachable from outside; the other containers publish no ports.
 | Piece | Where on the server |
 |---|---|
 | Code and `.env` (secrets, mode 600, root only) | `/opt/civicfix` |
-| Containers | Compose project `civicfix`: `caddy`, `civicfix-api`, `civicfix-admin`, `civicfix-db` |
+| Containers | Compose project `civicfix`: `caddy`, `civicfix-api`, `civicfix-admin`, `civicfix-db`, and `civicfix-helper` on servers with at least 3.5 GB of memory |
 | Database (including photos) | Docker volume `civicfix_civicfix_db` |
-| Backups | `/var/backups/civicfix` (daily 03:10, 7 days) |
+| Backups | `/var/backups/civicfix` (daily 03:10, 7 days; restored as a test every quarter). Copy them to another machine too |
 | Admin password | `/root/civicfix-credentials.txt` (root only) |
 | Install log (first boot) | `/var/log/civicfix-setup.log` |
 
 ## Server size
 
-Everything runs on x86_64 and arm64 (both tested in CI, `.github/workflows/server-deploy.yml`). Measured at idle: about 100 MB for all containers.
+Everything runs on x86_64 and arm64 (both tested in CI, `.github/workflows/server-deploy.yml`). Measured at idle: about 100 MB for all containers, and 200 to 250 MB more for the [helper service](../../apps/ai/README.md), which hides faces and number plates, compares photos and predicts repeat complaints. It needs up to 1.5 GB while it learns, so `setup-server.sh` starts it only on servers with at least 3.5 GB (`--helper on` or `off` to choose). Without it everything else works.
 
 | Option | Cost | Notes |
 |---|---|---|
@@ -68,6 +68,8 @@ cd /opt/civicfix
 sudo docker compose ps                    # status (the .env selects the right compose files)
 sudo docker compose logs -f civicfix-api  # logs
 sudo deploy/backup.sh                     # backup now
+sudo deploy/restore-test.sh               # can the newest backup be restored?
+sudo deploy/hand-over-data.sh             # all records in open formats, for the city
 sudo bash deploy/setup-server.sh          # update to the latest code
 ```
 

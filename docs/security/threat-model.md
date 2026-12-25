@@ -39,6 +39,7 @@ flowchart LR
   end
   subgraph private["Private network"]
     db[("PostgreSQL")]
+    helper["Helper service"]
   end
   subgraph third["Third parties"]
     g["Google"]
@@ -48,7 +49,7 @@ flowchart LR
   app -- HTTPS --> srv
   browser -- HTTPS --> srv
   photo --> app
-  srv --> db
+  srv --> db & helper
   srv --> g & aws & osm
   gh["GitHub Actions (OIDC)"] -- deploys --> srv
 ```
@@ -85,6 +86,10 @@ Everything arriving at the API — headers, bodies, files, EXIF, OAuth redirects
 | T24 | Fake accounts inflate "I see this too" | Tampering | One per account, not on one's own report; the number never changes status or priority by itself | Many accounts can still push a report up the *Most supported* list |
 | T25 | A repair is reported as holding, or as failed, without anyone looking | Tampering | Photo required; position stored with its distance; visitor's name and time recorded; the finding is public, so residents can contradict it | The photo may be of another place; compare it with the earlier ones |
 | T26 | A notice accuses the wrong contractor | Tampering | Names are visible to staff only; the draft contains only what is on record and must be sent by a person; changes of the responsible party are in the activity log | Depends on what staff enter |
+| T27 | A trial is steered towards a good result | Tampering | Both lists are sealed when it starts (SHA-256 with a secret number, shown from the first day); pass marks fixed in the code; details of its places closed until the end; the visitor and the log are not told which list a place is from; a second engineer repeats visits | Someone with direct database access can read the lists early. The seal shows a later change, not a leak |
+| T28 | A photo or file attacks the helper service | Tampering / DoS | Only photos the API has already written again; key required; internal network, no published port; read-only container without privileges, 1.5 GB limit; models fixed by SHA-256 | A flaw in OpenCV; it holds no data and no other secret |
+| T29 | A city file is wrong or hostile | Tampering / DoS | Admins only; 400 MB, cell and row limits; dates, places and numbers checked; everything bound as parameters; formulas made harmless on export | A plausible but false row is believed |
+| T30 | A prediction treats areas unfairly | Tampering | It never sees names, wards or contractors; one closure in ten is checked at random; reasons shown; staff decide | Areas that complain less are predicted less |
 
 ## Prioritised improvements
 

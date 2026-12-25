@@ -13,10 +13,14 @@ CivicGuardAI/
 │   ├── admin/               Admin portal: React 19, Vite, MUI
 │   │   ├── src/
 │   │   │   ├── api/api.js   HTTP client, token storage and silent renewal
-│   │   │   ├── pages/       Login, Overview, Dashboard (issue list), MapView, IssueDetails, Staff, Activity
+│   │   │   ├── pages/       Login, Overview, Dashboard (issue list), MapView, IssueDetails, RepairChecks, CityRecords (+ city/), PlaceVisit, Trials, TrialDetails, Staff, Activity
 │   │   │   └── components/  Sidebar, Topbar, NotificationBell, ErrorBoundary, IssueMap
 │   │   ├── public/          favicon.svg
 │   │   └── vercel.json      SPA routing for Vercel
+│   ├── ai/                  Helper service: Python 3.13, FastAPI, OpenCV, LightGBM
+│   │   ├── civicfix_ai/     server.py, photos.py, risk.py
+│   │   ├── get_models.py    Downloads the models (not in Git)
+│   │   └── tests/
 │   └── mobile/              Android app: Expo SDK 54, React Native 0.81
 │       ├── App.js, index.js Entry points
 │       ├── app.json         Expo config (name, package com.civicfix.app, scheme civicfix)
@@ -30,6 +34,7 @@ CivicGuardAI/
 ├── e2e/
 │   ├── admin/               Playwright tests for the portal
 │   └── mobile/              Maestro flows for the Android app
+├── deploy/                  Own server with Docker Compose: setup, backup, restore test, hand-over of records
 ├── infra/aws/               CloudFormation: bootstrap.yml, base.yml, api.yml
 ├── docs/                    Documentation (start at docs/README.md)
 ├── .github/

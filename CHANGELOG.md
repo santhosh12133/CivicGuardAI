@@ -4,6 +4,44 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-25
+
+CivicFix can now work beside the city's own complaint system, from its files. What it can and cannot tell, with measured results: [City records](docs/architecture/city-records.md).
+
+### Added
+
+- **City files:** complaints, contractor works, residents' answers from the helpline, schools, hospitals, bus stops and rain as CSV. Rows with a wrong date or place are refused with the reason. Names and phone numbers are not kept.
+- **Closing notes are read** in English and Kannada by rules in plain text that staff can change. The words that decided are marked, and a note nobody understands goes to a person.
+- **A list of closed complaints to check**, each with its reason: a resident says it is not fixed, work still to do, another agency, likely to come back, heavy rain, no detail, or one in ten at random. With a draft to approve or reject, a warning when the same spot was repaired before, a spreadsheet, a page to print for the crew and a link for the visitor that does not say why the place was chosen.
+- **Other agencies:** an issue or a complaint is passed on with their number and stays open until they confirm the repair with a photo.
+- **Repairs likely to come back:** a model learns from the city's own closed complaints (with positions and closing dates), is tested on newer ones, gives reasons, and is switched off when a monthly check shows that it no longer works.
+- **Wards to inspect first**, tested on the past; **contractor scores** that allow for the history of the road, from 100 checked repairs on.
+- **Visits after heavy rain** (15 mm) and for one repair in ten at random.
+- **Ward trials:** CivicFix's list against places drawn by chance, both sealed from the first day, with a second engineer, a daily log and a report to sign.
+- **Faces and number plates are hidden** in photos before they are stored, and the photo of a visit is compared with the one of the repair (a hint, with limits).
+- **Urgency** of open issues with reasons: danger, schools, hospitals and bus stops nearby, failed repairs, a liability about to end.
+- Letters in Kannada next to English; a draft can be rejected with a reason. The Kannada needs a native reader before its first use.
+- The overview shows how long half of the reports wait until they are given to somebody.
+- **Own server:** `restore-test.sh` restores the newest backup every quarter and records the result; `hand-over-data.sh` packs all records as CSV, JPEG and text for the city.
+- **Helper service** (`apps/ai`, Python): photos and predictions. Optional; `setup-server.sh` starts it on servers with at least 3.5 GB of memory (`--helper on|off`).
+- **API:** `/api/city`, `/api/trials`, `/api/issues/:id/handover`, `/api/issues/compare-photos`; `sort=urgency`; `lang` and `decision` on notices.
+
+### Changed
+
+- While another agency has an issue it can't be set to `Resolved`; record their confirmation instead.
+- Uploads through Caddy may be 410 MB for the city's files, 12 MB as before for everything else.
+
+### Fixed
+
+- Deleting an issue no longer deletes a photo that something else still shows, and `prune-uploads` knows every place that can point to a photo.
+- An index on a column that an older database lacks no longer stops the API from starting after an update.
+
+### Operational
+
+- New tables and columns are created on start-up (`DB_SYNC=true`). Nothing is removed, and version 1.2.0 still runs on the updated database. Installed Android apps keep working.
+- To update an own server: back up, then `sudo bash deploy/setup-server.sh`. The first start of the helper service looks at all stored photos, newest first, and hides faces and number plates in them for good.
+- The AWS and Render set-ups do not start the helper service yet.
+
 ## [1.2.0] - 2026-12-25
 
 ### Added

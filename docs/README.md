@@ -19,6 +19,7 @@ Start with the section that matches what you want to do.
 | [Authentication and sessions](architecture/authentication.md) | Roles, tokens, refresh rotation, password / phone / Google sign-in |
 | [Evidence validation](architecture/evidence-validation.md) | How report photos are checked (date, GPS, duplicates) |
 | [Repair checks](architecture/repair-checks.md) | How repairs are looked at again, and who must act if one failed |
+| [City records](architecture/city-records.md) | The city's own files: closing notes, prediction, agencies, wards, ward trial, measured results and limits |
 | [Data model](architecture/data-model.md) | Tables, relationships, schema changes, retention |
 | [Architecture decisions](architecture/decisions/README.md) | Why the main technical choices were made (ADRs) |
 
@@ -47,7 +48,7 @@ Start with the section that matches what you want to do.
 | [Runbook](operations/runbook.md) | Routine tasks: accounts, deploys, secrets, housekeeping |
 | [Monitoring](operations/monitoring.md) | Signals, service objectives, recommended alarms |
 | [Incident response](operations/incident-response.md) | Severity, process, playbooks, postmortem template |
-| [Backup and recovery](operations/backup-and-recovery.md) | Point-in-time restore, drills, manual backups |
+| [Backup and recovery](operations/backup-and-recovery.md) | Point-in-time restore, restore tests, handing over the records, manual backups |
 | [Troubleshooting](operations/troubleshooting.md) | Symptoms and fixes for API, sign-in, portal, app, deploys |
 | [Production readiness](operations/production-readiness.md) | What is done and what remains before launch |
 

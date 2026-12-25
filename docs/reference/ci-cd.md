@@ -6,6 +6,7 @@ All automation runs on GitHub Actions. Workflows are in [`.github/workflows/`](.
 |---|---|---|---|
 | CivicFix CI | `ci.yml` | Every push to `main` and pull request | Tests, builds and lints every part |
 | End-to-end | `e2e.yml` | Every pull request; manually | Real browser and Android emulator tests |
+| Server deploy | `server-deploy.yml` | Push to `main` and pull requests touching `apps/api/`, `apps/admin/`, `apps/ai/` or `deploy/`; manually | Installs CivicFix as on an own server, on x86_64 and arm64, and tries it. Deploys nothing |
 | Deploy to AWS | `deploy-aws.yml` | Push to `main` touching `apps/api/`, `apps/admin/`, `infra/aws/`; manually | Deploys database, API and admin portal; optionally the APK |
 | Android APK | `android-apk.yml` | Manually; tags `mobile-v*`; called by the deploy | Builds, launch-tests and publishes the signed APK |
 | AWS admin task | `aws-admin-task.yml` | Manually | One-off scripts inside AWS (create staff, prune photos) |
@@ -23,6 +24,7 @@ flowchart LR
 | Job | Steps |
 |---|---|
 | `apps/api` | PostgreSQL 17 service → `npm ci` → `node --check server.js` → `npm test` (unit + integration against `TEST_DATABASE_URL`) |
+| `helper` | Python 3.13 → models → `pytest` → `docker build` → starts the image without privileges and checks the key and one photo |
 | `apps/admin` | `npm ci` → `npm run lint` → `npm run build` (with a placeholder `VITE_API_URL`) |
 | `apps/mobile` | `npm ci` → `npx expo config --type public` (validates the Expo configuration) |
 | `infra` | `cfn-lint` on `infra/aws/*.yml` → `actionlint` on the workflows → `docker build` of the API image → checks the image starts and contains the RDS CA bundle |
@@ -33,7 +35,7 @@ Both jobs start PostgreSQL and the real API in production mode (`NODE_ENV=produc
 
 | Job | What it does |
 |---|---|
-| `admin-portal` | Builds the portal, runs the Playwright suite in Chromium (`e2e/admin`) |
+| `admin-portal` | Starts the helper service, builds the portal, runs the Playwright suite in Chromium (`e2e/admin`) |
 | `mobile-app` | Builds a debug-signed APK pointed at the API, boots an API 34 emulator and runs the Maestro flows (`e2e/mobile`) via `.github/scripts/mobile-e2e.sh` |
 
 On failure, screenshots, Playwright traces, device logs and the API log are uploaded as artifacts. See [Testing](../testing/strategy.md#end-to-end-tests).

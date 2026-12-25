@@ -91,12 +91,24 @@ Review staff and admin accounts every quarter and demote people who no longer ne
 | More API capacity | Change `Cpu`, `Memory` or `MaxTasks` in `infra/aws/api.yml` via a pull request |
 | Longer log retention | `RetentionInDays` in `infra/aws/base.yml` |
 
+## City files and trials
+
+| Task | How |
+|---|---|
+| Add the city's file | Portal → **City records → Files** (admin). Look at the refused rows and tell the city what is wrong |
+| Change how notes are read | **Rules and rain** → try a note, change the text, save. All notes are read again |
+| Rain | **Rules and rain** → enter the millimetres, or set `RAIN_URL` |
+| Let the prediction learn | **Rules and rain** → *Learn from the records*, after a file with positions and closing dates. Again every few months, and when the monthly check has switched it off |
+| Start a ward trial | **Ward trials** (admin). Agree on the ward, the engineers and the pass marks before |
+| Helper service away | `sudo docker compose logs civicfix-helper` on the server. Photos are taken meanwhile and looked at later |
+
 ## Rotating secrets
 
 | Secret | Procedure | User impact |
 |---|---|---|
 | `JWT_SECRET` (`civicfix/jwt-secret`) | Secrets Manager → *Retrieve secret value* → *Edit* → paste a new 64-character random value → save → force a new API deployment | Current access tokens stop working; apps renew silently with their refresh tokens |
 | Database password (`civicfix/database`) | 1. RDS → `civicfix-db` → Modify → new master password → apply immediately. 2. Put the same password in the secret's `password` field. 3. Force a new API deployment | API errors between steps 1 and 3 (about a minute) |
+| `HELPER_KEY` (own server) | Empty it in `/opt/civicfix/.env` and run `setup-server.sh` again: it makes a new one and restarts both sides | None |
 | Google client secret | Google Cloud → Credentials → reset secret → update `civicfix/google-client-secret` → force a new deployment | Google sign-in fails until the restart |
 | Android signing key | Cannot be rotated without every citizen reinstalling. Protect it instead | — |
 
@@ -106,6 +118,7 @@ Review staff and admin accounts every quarter and demote people who no longer ne
 |---|---|---|
 | Remove unreferenced photos | Monthly | Actions → *AWS admin task* → `prune-uploads (list only)`, then `(delete)` |
 | Old sessions, codes and notifications | — | The API removes them daily and logs `Removed old rows: …` |
+| Restore test (own server) | Every quarter, by itself | Look at the result under **City records → Rules and rain** |
 | Restore drill | Twice a year | [Backup and recovery](backup-and-recovery.md#restore-drill) |
 | Review this runbook | After every incident | Update the steps that were wrong |
 

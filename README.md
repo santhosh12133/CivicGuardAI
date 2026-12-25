@@ -27,6 +27,7 @@ Citizens report potholes, broken streetlights, garbage and drainage problems fro
 | See what is already reported nearby and tap **I see this too** | Assign, prioritise and set due dates; map of the city; CSV export |
 | Follow **My Reports**, their timeline and notifications | Overview: backlog, overdue, needs review, average time to resolve |
 | After a repair, answer **Is it really fixed?** | Visit every repair again after 30 and 90 days; draft a notice to the contractor or agency that must act |
+| Get faces and number plates in photos hidden | Read the city's own complaint files: doubtful closing notes (English and Kannada), repairs likely to come back, wards to inspect first |
 | Browse and search all issues | Add staff, change roles, reset passwords, read the activity log (admins) |
 | Download my data, delete my account | Notified when an issue is assigned to them |
 
@@ -35,6 +36,7 @@ Citizens report potholes, broken streetlights, garbage and drainage problems fro
 - **Evidence checks** — embedded capture date ≤ 24 h, photo GPS ≤ 200 m from the reporter, camera metadata required, perceptual-hash duplicate detection. Staff see what each photo proved and which reports may be the same problem; the public sees photos without their metadata ([details](docs/architecture/evidence-validation.md)).
 - **Secure sessions** — 15-minute access tokens, rotating refresh tokens with reuse detection, real sign-out and "sign out everywhere", account lockout ([details](docs/architecture/authentication.md)).
 - **"Resolved" is checked** — every repair is visited again with a photo; if the damage is back the issue opens again, with who is liable and until when ([details](docs/architecture/repair-checks.md)).
+- **Works beside the city's system** — it reads a CSV file, marks the words in each closing note that decided, drafts the message, passes cases to other agencies and proves its use in a ward trial with sealed lists ([details, measured results and limits](docs/architecture/city-records.md)).
 - **Built for a whole city** — lists, search and map are paged in the database (0.1 s with 50,000 reports), photos are shrunk in native threads, a lost connection never makes a second report, and deploys finish the requests in progress ([figures](docs/architecture/overview.md#scaling-and-performance)).
 - **One-click AWS deployment** — CloudFormation + GitHub Actions with OpenID Connect: no AWS keys anywhere ([guide](docs/deployment/aws.md)).
 - **Tested end to end** — API integration tests on PostgreSQL, Playwright for the portal and Maestro on an Android emulator on every pull request.
@@ -46,6 +48,7 @@ flowchart LR
   app["Android app<br/>Expo / React Native"] -- HTTPS --> api
   portal["Admin portal<br/>React + Vite"] -- HTTPS --> api
   api["CivicFix API<br/>Node.js + Express"] --> db[("PostgreSQL<br/>data + photos")]
+  api -. optional .-> ai["Helper service<br/>Python: photos, prediction"]
   api -. optional .-> ext["SES · SNS · Google · Nominatim"]
 ```
 
@@ -54,6 +57,7 @@ flowchart LR
 | API | Node.js 24, Express, Sequelize, ExifTool, sharp | [`apps/api/`](apps/api) |
 | Admin portal | React 19, Vite, MUI | [`apps/admin/`](apps/admin) |
 | Android app | Expo SDK 54, React Native 0.81, React Native Paper | [`apps/mobile/`](apps/mobile) |
+| Helper service | Python 3.13, FastAPI, OpenCV, LightGBM | [`apps/ai/`](apps/ai) |
 | Infrastructure | AWS CloudFormation (ECS Express Mode, RDS, CloudFront) | [`infra/aws/`](infra/aws) |
 | End-to-end tests | Playwright, Maestro | [`e2e/`](e2e) |
 
@@ -82,6 +86,7 @@ Create an admin account with `npm run create-staff --prefix apps/api -- --email 
 | Option | For | Guide |
 |---|---|---|
 | **AWS** | Production: private database with backups, HTTPS, automatic deploys | [Deploy on AWS](docs/deployment/aws.md) |
+| **Own server** | Oracle Cloud's free VM or any Ubuntu server, with Docker Compose | [Oracle Cloud](docs/deployment/oracle-cloud.md) |
 | Render + Vercel | Free trial (database deleted after ~6 weeks) | [Deploy on Render + Vercel](docs/deployment/render-vercel.md) |
 
 The Android APK is built, tested on an emulator and published to **Releases** by GitHub Actions ([Android app releases](docs/deployment/android-app.md)).
@@ -106,7 +111,7 @@ All documentation is in [`docs/`](docs/README.md):
 
 ## Project status
 
-The platform is feature-complete for a first municipal pilot and deployable to AWS. What remains before a public launch — operator setup such as branch protection, alarms and a restore drill, plus a few planned improvements — is tracked in [Production readiness](docs/operations/production-readiness.md). Changes are recorded in the [changelog](CHANGELOG.md).
+The platform is feature-complete for a first municipal pilot, tested on public city data but **not yet used by a ward** ([what was measured](docs/architecture/city-records.md#measured)). What remains before a public launch — operator setup such as branch protection, alarms and a restore drill, plus a few planned improvements — is tracked in [Production readiness](docs/operations/production-readiness.md). Changes are recorded in the [changelog](CHANGELOG.md).
 
 ## Contributing
 

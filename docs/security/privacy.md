@@ -16,6 +16,8 @@ What personal data CivicFix collects, why, who can see it, where it goes, and ho
 | Photo, without its EXIF metadata | Camera / gallery | Evidence | `photos.data` | **Public** (anyone with the URL; listed with public issues) |
 | Reports a person supports ("I see this too") | Citizen | Show how many people are affected; notify them | `issue_supports` | Only the **number** is public; the person sees their own |
 | Answer to "Is it really fixed?" | Citizen | Decide where to look again | `repair_answers` | Staff see only the numbers; the person sees their own |
+| Complaints from the city's files: number, place, dates, closing note | The city | Find repairs to check | `city_records` | Staff, admins. **Names, phone numbers and other columns of the files are not stored**, and phone numbers in notes are removed |
+| A resident's answer to the city's helpline (yes or no, day) | The city | Decide where to look again | `city_records.resident_*` | Staff, admins. CivicFix never learns who answered |
 | Contractor or agency responsible for a repair | Staff | Ask the right party to act | `issues.responsible_*`, `repair_checks` | Staff, admins |
 | Notifications | Generated | Tell people what changed | `notifications` | The person |
 | Who did what in the portal | Staff actions | Accountability | `audit_log` (staff name, action, issue title) | Admins |
@@ -31,7 +33,9 @@ CivicFix does not use analytics, advertising or tracking SDKs, and does not sell
 
 Issue reports are public: anyone can list issues and see their description, category, location, photos and timeline. Citizens' **identities** are not public (reporter name/email and citizen timeline-author names are only returned to staff and admins). The app should make clear that a report and its photo are public before submission.
 
-**Photos are published without their metadata.** GPS position, capture time, phone model, serial numbers and owner name do not survive: after the [evidence checks](../architecture/evidence-validation.md#6-metadata-is-removed-before-the-photo-is-stored) the photo is written again as a new, smaller picture, and only that is stored. Photos stored by versions before this still have theirs until you run `npm run clean-photos -- --apply` once ([scripts](../reference/scripts.md)). Database backups made before then still contain the originals.
+**Photos are published without their metadata.** GPS position, capture time, phone model, serial numbers and owner name do not survive: after the [evidence checks](../architecture/evidence-validation.md#6-metadata-is-removed-before-the-photo-is-stored) the photo is written again as a new, smaller picture, and only that is stored. **Faces and number plates are hidden** before a photo is stored, when the [helper service](../../apps/ai/README.md) runs. If it is away, the photo is stored and looked at as soon as it is back; photos from before are done too, newest first. It can miss small, turned or half-covered ones ([measured](../architecture/city-records.md#photos)), so staff should delete a photo that still shows somebody. Backups made before then contain the originals.
+
+Photos stored by versions before this still have their metadata until you run `npm run clean-photos -- --apply` once ([scripts](../reference/scripts.md)). Database backups made before then still contain the originals.
 
 ## Third parties (processors)
 
@@ -41,6 +45,7 @@ Issue reports are public: anyone can list issues and see their description, cate
 | Amazon SES | Email address, reset code | "Forgot password" |
 | Amazon SNS and mobile carriers | Phone number, sign-in code | Phone sign-in |
 | Google | That the user signs in to CivicFix (OAuth) | Google sign-in |
+| A weather service (`RAIN_URL`) | The middle of the city, once a day | Only if configured |
 | OpenStreetMap Nominatim | Report coordinates (no user identity) | Each new report, unless `GEOCODING_ENABLED=false` |
 | Render / Vercel | All stored data / static portal | Only on the trial hosting option |
 | GitHub | Source code, CI logs, APK releases (no user data) | Always |
@@ -54,6 +59,7 @@ Issue reports are public: anyone can list issues and see their description, cate
 | Sessions | Active up to 30 days after last use; rows deleted 30 days after they end | `apps/api/src/services/maintenance.js` |
 | One-time codes | Valid 2–15 minutes; rows deleted a day later | Same file |
 | Notifications | 90 days | Same file |
+| City records, visits, trials | For good | Agree on a policy with the city; hand everything over with `deploy/hand-over-data.sh` before deleting |
 | Audit log | For good; names only staff, never the citizen who deleted an account | Define a policy and delete old rows with a scheduled job |
 | API logs (CloudWatch) | 30 days. One line per request without address, query or user | `RetentionInDays` in `infra/aws/base.yml`; `LOG_REQUESTS=false` turns request lines off |
 | Database backups | 7 days (+ final snapshot on stack deletion) | `DB_BACKUP_DAYS`; delete old snapshots in RDS |

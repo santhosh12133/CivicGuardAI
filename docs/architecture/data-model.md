@@ -16,6 +16,13 @@ erDiagram
   issues ||--o{ repair_checks : "visited after the repair"
   users |o--o{ repair_checks : "visits (checked_by)"
   issues ||--o{ repair_answers : "is it fixed?"
+  issues ||--o{ handovers : "with another agency"
+  city_records ||--o{ handovers : "with another agency"
+  city_records |o--o| issues : "damage found (issue_id)"
+  city_records ||--o{ site_visits : "visited"
+  city_imports ||--o{ city_records : "read from"
+  trials ||--o{ trial_sites : "sealed lists"
+  trial_sites }o--|| city_records : "place"
   users ||--o{ repair_answers : "answers"
   issues }o..o{ photos : "photo_url / resolved_photo_url → name"
   otp_codes }o..|| users : "target = email / phone (no FK)"
@@ -62,7 +69,7 @@ erDiagram
   repair_checks {
     uuid id PK
     uuid issue_id FK
-    string kind "day_30 | day_90 | liability | resident | manual"
+    string kind "day_30 | day_90 | liability | resident | manual | rain | random"
     date due_on
     string result "holding | failed | unclear | not_found"
     text note
@@ -184,6 +191,8 @@ Every account has at least one way to sign in: an email with a password, a phone
 | `client_ref` | UUID, nullable | The app's own id for the report, unique per reporter, so sending it twice saves it once. Never returned |
 | `resolved_at` | timestamp, nullable | When it was last resolved; null while it is not |
 | `responsible_type`, `responsible_name`, `liable_until` | string(12), string(120), date; nullable | Who must act if the repair fails, and the end of a contractor's defect liability. Staff only |
+| `urgency`, `urgency_reasons` | integer 0–100, jsonb; nullable | How urgent an open issue looks, and why. Only a suggestion. Staff only |
+| `risk`, `risk_reasons` | real, jsonb; nullable | Chance that a finished repair is reported again. Staff only |
 | `created_at` | timestamp | No `updated_at`; changes are recorded in `issue_updates` |
 
 Indexed on `created_at`, `(status, created_at)`, `user_id`, `assigned_to` and `(latitude, longitude)`.
@@ -212,8 +221,9 @@ The public timeline of an issue: the report itself, status changes, notes and re
 | `size` | integer | Bytes |
 | `data` | bytea | The photo, at most 2,048 px on the longer side |
 | `thumb` | bytea, nullable | 480 px copy. Null for older photos until it is first asked for |
+| `hidden_at` | timestamp, nullable | When faces and number plates were looked for. Null: not yet, because the helper service was away or is not used. 1970 means that it could not read the photo |
 
-Photos are linked to issues by URL, not by foreign key: `issues.photo_url`, `issues.resolved_photo_url` and `issue_updates.photo_url` end in `/uploads/<name>`. Deleting an issue deletes its photos. `npm run prune-uploads` finds photos no row references.
+Photos are linked by URL, not by foreign key: the columns listed in [`photoUses.js`](../../apps/api/src/services/photoUses.js) end in `/uploads/<name>`. Deleting an issue deletes its photos, except one that something else still shows, such as the visit it came from. `npm run prune-uploads` finds photos no row references. **A new column that holds a photo must be added to that list.**
 
 ### `issue_supports`
 
@@ -221,11 +231,32 @@ One row per person and issue: "I see this too". Primary key `(issue_id, user_id)
 
 ### `repair_checks`
 
-Visits to finished repairs ([Repair checks](repair-checks.md)), planned with `kind` and `due_on` and filled in with `result`, `note`, `photo_url`, `distance_m`, `checked_by` and `checked_at`. `repaired_at`, `responsible_type` and `responsible_name` are copies from the time of the repair and the visit. A partial unique index allows one open visit of each kind per issue. `ON DELETE CASCADE` with the issue; `checked_by` becomes null if the account is removed.
+Visits to finished repairs ([Repair checks](repair-checks.md)), planned with `kind` and `due_on` and filled in with `result`, `note`, `photo_url`, `distance_m`, `checked_by` and `checked_at`. `repaired_at`, `responsible_type` and `responsible_name` are copies from the time of the repair and the visit. `comparison` is what the helper service saw in the two photos. A partial unique index allows one open visit of each kind per issue. `ON DELETE CASCADE` with the issue; `checked_by` becomes null if the account is removed.
 
 ### `repair_answers`
 
 "Is it really fixed?": one row per person and issue, about the current repair. Cleared when the issue is reopened; deleted with the issue or the account.
+
+### `handovers`
+
+An issue or a complaint from the city's files that another agency has to repair: `agency`, their `reference`, `sent_on`, and at the end `outcome` (`confirmed` with a `photo_url`, or `returned`). Either `issue_id` or `record_id` is set. Partial unique indexes allow one open hand-over each. Deleted with the issue or the complaint.
+
+### The city's own files
+
+Explained in [City records](city-records.md). Ids are integers, except where noted.
+
+| Table | One row per | Worth knowing |
+|---|---|---|
+| `city_imports` | File (UUID) | Counts, reasons for refused rows, and up to 5,000 of those rows |
+| `city_records` | Complaint | `ref` is the city's number (unique). `reading`, `agency`, `check_reason`, `risk` are worked out; `resident_fixed`, `handed_over`, `visited_at`, `visit_result`, `decision` are what followed. No names, no phone numbers |
+| `works` | Finished work and place | Unique per job code and address |
+| `places` | School, hospital or bus stop | |
+| `rain_days` | Day | `planned_at`: when visits were planned because of it |
+| `site_visits` | Visit to a place from a file (UUID) | `trial_site_id` and `second` for ward trials; `client_ref` so that sending it twice saves it once |
+| `trials`, `trial_sites`, `trial_days`, `trial_faults` | Ward trial, its places, daily log, faults | `trials.sealed` holds both lists and is given out only when the trial is finished; `seal` is its SHA-256 sum |
+| `risk_models`, `risk_checks` | Learned model; monthly check | The newest model counts, unless `paused_at` is set |
+| `restore_tests` | Test of a backup | Written by `deploy/restore-test.sh` |
+| `settings` | Setting | The city's own rules for closing notes, the state of learning |
 
 ### `notifications`
 
@@ -264,10 +295,10 @@ Indexed on `(purpose, target)`. The API deletes expired rows daily.
 
 There is no separate migration tool. On start-up (`apps/api/src/config/schema.js`, when not in production or when `DB_SYNC=true`) the API:
 
-1. Creates missing tables (`sequelize.sync()`, which never alters existing tables).
-2. Adds any column a model has but the table lacks, using the model's default for existing rows.
+1. Creates missing tables.
+2. Adds any column a model has but the table lacks, using the model's default for existing rows, and then the indexes of the models.
 3. Drops `NOT NULL` on `users.email` and `users.password` (made optional for phone/Google accounts).
-4. Creates missing indexes (`CREATE INDEX IF NOT EXISTS`).
+4. Creates the other indexes (`CREATE INDEX IF NOT EXISTS`).
 5. Fills in `issues.resolved_at` from the timeline where an older version left it empty.
 
 When several instances start together, a PostgreSQL advisory lock lets one do this while the others wait.
@@ -282,10 +313,11 @@ It never drops, renames or narrows columns. Rules for contributors:
 
 | Data | Kept | Removed by |
 |---|---|---|
-| Issues, timeline, photos | Until an admin deletes the issue | `DELETE /api/issues/:id` (cascades to updates and photos) |
+| Issues, timeline, photos | Until an admin deletes the issue | `DELETE /api/issues/:id` (cascades to updates, visits, hand-overs and photos) |
 | Accounts | Until the person deletes theirs, or an operator does | `DELETE /api/account`, or by hand (see [Privacy](../security/privacy.md#requests-from-individuals)) |
 | Sessions | 30 days after last use, then inactive | The API, 30 days after they ended |
 | One-time codes | 2–15 minutes valid | The API, a day after they expire |
 | Notifications | 90 days | The API |
+| City records, visits, trials | For good | By hand, if your retention policy asks for it |
 | Audit log | For good | By hand, if your retention policy asks for it |
 | Backups (AWS) | `DB_BACKUP_DAYS` (default 7) + final snapshot on stack deletion | RDS |

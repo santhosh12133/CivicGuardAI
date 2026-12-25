@@ -9,7 +9,9 @@ How CivicFix is tested, what each suite covers, and how to run it.
 | Static checks | `node --check`, ESLint, `expo config`, `cfn-lint`, `actionlint` | CI `ci.yml` | Every push / PR | — |
 | Unit | `node:test` | `apps/api/test/unit/` | Every push / PR | Nothing |
 | API integration | `node:test` + `fetch` against a real server | `apps/api/test/integration/` | Every push / PR | Disposable PostgreSQL |
-| Container | `docker build` + start check | CI `infra` job | Every push / PR | Docker |
+| Helper service | `pytest` | `apps/ai/tests/` | Every push / PR | The models (`get_models.py`) |
+| Container | `docker build` + start check | CI `infra` and `helper` jobs | Every push / PR | Docker |
+| Own server | `server-deploy.yml`: `setup-server.sh` on Intel and ARM, a photo with a face, a large city file, backup, restore test, hand-over of the records | GitHub Actions | Push / PR touching `apps/` or `deploy/` | Docker |
 | Admin portal end-to-end | Playwright (Chromium) | `e2e/admin/` | Every PR | API + PostgreSQL |
 | Android end-to-end | Maestro on an API 34 emulator | `e2e/mobile/` | Every PR | API + PostgreSQL + emulator |
 | APK launch test | `adb` on an emulator | `android-apk.yml` | Every APK build | Emulator |
@@ -44,6 +46,9 @@ Safety: integration tests read `TEST_DATABASE_URL` only, never `DATABASE_URL`, s
 | Unit | `awsSigV4.test.js` | Request signing against AWS's published example signature |
 | Unit | `photoProcessing.test.js` | Size limits, orientation, metadata and hidden data gone, hashes matching earlier versions, damaged and disguised files, two photos at a time |
 | Unit | `repairNotice.test.js` | Letters to contractors, agencies and the city's crew; liability dates |
+| Unit | `noteReader.test.js` | Reading closing notes in English and Kannada against 323 labelled real ones, the rules' format |
+| Unit | `cityFiles.test.js` | Columns under many names, dates, places, numbers removed, quoted and damaged CSV |
+| Unit | `scores.test.js` | Urgency, contractor scores, monthly check of the prediction, wards that were redrawn |
 | Unit | `geocoding.test.js` | Address cache, and a short one after a failed lookup |
 | Unit | `csv.test.js` | Quoting, formulas made harmless, non-English text |
 | Integration | `app.test.js` | Health, security headers, CORS allow/deny, body limits |
@@ -58,6 +63,10 @@ Safety: integration tests read `TEST_DATABASE_URL` only, never `DATABASE_URL`, s
 | Integration | `lists.test.js` | Paging, search, sorting, counts, map, nearby, CSV export, and who may use which filter |
 | Integration | `community.test.js` | "I see this too", notifications and the audit log, including several people acting at once |
 | Integration | `repairs.test.js` | Visits after a repair, reopening, residents' answers, several people at once, statistics, who sees contractors |
+| Integration | `city.test.js` | The city's files, the list to check, drafts, visits, agencies, residents' answers, rain, places, wards, prediction, photos with the helper service up, down and slow |
+| Integration | `handover.test.js` | Issues passed to another agency, several people at once, rejected drafts |
+| Integration | `trial.test.js` | Sealed lists, second engineer, days and faults, report, what can not be started |
+| Integration | `openCopy.test.js` | All records in open formats, without residents and sealed trials |
 | Integration | `account.test.js` | Downloading one's data, one-time links, deleting an account and what stays |
 | Integration | `production.test.js` | The real `server.js`: several instances starting together, clean stop, request log without personal data, reports per hour, refusing a weak secret |
 
@@ -67,7 +76,7 @@ Evidence tests stamp the fixture images in `test/fixtures/` with EXIF dates and 
 
 `.github/workflows/e2e.yml` runs on every pull request. Both jobs start the real API on a fresh PostgreSQL database and seed it through the public API with `apps/api/test/e2e/seed.js` (two citizens, three issues in different categories, one with a real camera-stamped photo, and a staff note).
 
-**Admin portal** (`e2e/admin`, Playwright, Chromium): citizen and wrong-password sign-in refused; Overview statistics and links into filtered lists; issue list category/reporter columns, filters, search and needs-review; reviewing evidence and opening a possible duplicate; deep-link refresh; issue page reporter, photo and timeline; status, category and note updates; resolving with a resolution photo; statistics updating; adding staff with a one-time password; a staff member's restricted view and password change; role changes and password reset; deleting issues; forgot password with the emailed code (read from the API log); a session renewing itself after the access token expires (`ACCESS_TOKEN_TTL=30s`); sign-out ending the server session; account lockout after five wrong passwords; searching, sorting and paging in the server, with filters and search kept in the address; CSV export; a notification for an assigned issue; checking a repair again, from the resident's "no" to the notice; the activity log; sign-out.
+**Admin portal** (`e2e/admin`, Playwright, Chromium): citizen and wrong-password sign-in refused; Overview statistics and links into filtered lists; issue list category/reporter columns, filters, search and needs-review; reviewing evidence and opening a possible duplicate; deep-link refresh; issue page reporter, photo and timeline; status, category and note updates; resolving with a resolution photo; statistics updating; adding staff with a one-time password; a staff member's restricted view and password change; role changes and password reset; deleting issues; forgot password with the emailed code (read from the API log); a session renewing itself after the access token expires (`ACCESS_TOKEN_TTL=30s`); sign-out ending the server session; account lockout after five wrong passwords; searching, sorting and paging in the server, with filters and search kept in the address; CSV export; a notification for an assigned issue; checking a repair again, from the resident's "no" to the notice; the activity log; sign-out. `city.spec.js`: the city's file, the list, drafts in two languages, a visit on a phone, hand-over to an agency, rain, rules, a resident's "no", spreadsheet and paper, the page for the visitor, a whole ward trial with its report. Both run against the real helper service and fail on any breach of the portal's security policy.
 
 **Android app** (`e2e/mobile`, Maestro, API 34 emulator): sign-up and browsing with category filter and issue details; My Reports with the "Your report" badge and the staff timeline; reporting an issue with a category and a gallery photo through the real evidence checks; changing password (old one refused, new one works); server-address validation; phone-number sign-in with an SMS code (a fixed test code via `TEST_OTP_PHONE`/`TEST_OTP_CODE`), creating an account by phone and signing out everywhere; search, "I see this too" and notifications; supporting a nearby report instead of sending a second one, then deleting the account.
 
@@ -130,7 +139,7 @@ Use a fresh database for every run: the suite changes passwords and deletes issu
 
 A pull request can be merged when:
 
-- [ ] CI (`apps/api`, `apps/admin`, `apps/mobile`, `infra`) and End-to-end (`admin-portal`, `mobile-app`) pass
+- [ ] CI (`apps/api`, `apps/ai`, `apps/admin`, `apps/mobile`, `infra`) and End-to-end (`admin-portal`, `mobile-app`) pass
 - [ ] New behaviour has tests at the lowest layer that can catch it
 - [ ] The documentation listed in the pull request template is updated
 

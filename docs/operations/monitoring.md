@@ -11,6 +11,8 @@ What signals CivicFix produces, what "healthy" looks like, and the alarms to set
 | Load balancer and service metrics | CloudWatch → ECS / Application ELB | Request count, 4xx/5xx counts, target response time, healthy task count |
 | Container metrics | CloudWatch → ECS | CPU and memory per service |
 | Database metrics | CloudWatch → RDS `civicfix-db` | CPU, connections, free storage, read/write latency |
+| Helper service | `docker compose ps`, its own health check | Lines with `helper service` in the API log say when it could not be reached. Photos with `hidden_at` empty are waiting |
+| Regular work | API log, lines with `Maintenance,` | Old rows removed, visits planned after rain, repairs scored, photos looked at later |
 | Business signals | Admin portal → Overview (`GET /api/issues/stats`) | Open / in progress / resolved, needs review, overdue (> 7 days), average time to resolve |
 
 The API does not export custom metrics or traces. In production it logs each request except successful health checks:
