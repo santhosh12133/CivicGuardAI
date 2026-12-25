@@ -16,6 +16,8 @@ import OverviewIcon from "@mui/icons-material/SpaceDashboardOutlined";
 import IssuesIcon from "@mui/icons-material/ListAlt";
 import MapIcon from "@mui/icons-material/MapOutlined";
 import ChecksIcon from "@mui/icons-material/FactCheckOutlined";
+import CityIcon from "@mui/icons-material/AccountBalanceOutlined";
+import TrialIcon from "@mui/icons-material/BalanceOutlined";
 import StaffIcon from "@mui/icons-material/GroupOutlined";
 import ActivityIcon from "@mui/icons-material/HistoryOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
@@ -67,6 +69,8 @@ const Sidebar = ({ user, mobileOpen, onMobileClose }) => {
     { text: "Issues", icon: <IssuesIcon />, path: "/issues" },
     { text: "Map", icon: <MapIcon />, path: "/map" },
     { text: "Repair checks", icon: <ChecksIcon />, path: "/checks", count: dueChecks },
+    { text: "City records", icon: <CityIcon />, path: "/city" },
+    { text: "Ward trials", icon: <TrialIcon />, path: "/trials" },
     ...(user?.role === "admin"
       ? [
           { text: "Staff", icon: <StaffIcon />, path: "/staff" },

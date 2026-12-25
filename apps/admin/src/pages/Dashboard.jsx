@@ -31,6 +31,7 @@ const formatDate = (value) => {
 const SORTS = {
   created_at: { desc: "newest", asc: "oldest" },
   priority: { desc: "priority" },
+  urgency: { desc: "urgency" },
   due_date: { asc: "due" },
   support_count: { desc: "supported" },
 };
@@ -219,6 +220,15 @@ const Dashboard = () => {
         const priority = priorityOf(params.value);
         return <Chip label={priority.label} color={priority.color} size="small" variant={params.value === "urgent" ? "filled" : "outlined"} />;
       },
+    },
+    {
+      // Worked out from schools, bus stops, supporters and dates; staff set the priority.
+      field: "urgency",
+      headerName: "Urgency",
+      width: 100,
+      type: "number",
+      sortingOrder: ["desc", null],
+      valueFormatter: (value) => (value === null || value === undefined ? "—" : value),
     },
     {
       field: "assignee",

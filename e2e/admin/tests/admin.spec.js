@@ -506,7 +506,7 @@ test('the portal runs under its content security policy', async ({ page }) => {
     if (/Content Security Policy/i.test(message.text())) blocked.push(message.text());
   });
   await login(page, seed.admin.email, seed.admin.password);
-  for (const path of ['/issues', '/map', `/issue/${seed.issues.pothole}`, '/staff', '/activity']) {
+  for (const path of ['/issues', '/map', `/issue/${seed.issues.pothole}`, '/checks', '/city', '/city?tab=wards', '/city?tab=settings', '/trials', '/staff', '/activity']) {
     await page.goto(path);
     await expect(page.locator('main h1')).toBeVisible();
   }

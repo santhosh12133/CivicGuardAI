@@ -22,6 +22,7 @@ import { useCategories, categoryLabel, STATUS_COLORS, STATUSES, PRIORITIES, prio
 import IssueMap from "../components/IssueMap";
 import EvidenceCard from "../components/EvidenceCard";
 import RepairCard from "../components/RepairCard";
+import HandoverCard from "../components/HandoverCard";
 
 const Field = ({ label, children }) => (
   <Box sx={{ mb: 2.5 }}>
@@ -106,6 +107,15 @@ const TriageCard = ({ issue, onSaved, onError }) => {
         <Typography variant="h6" gutterBottom>Assignment and priority</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Internal: citizens don&apos;t see this.</Typography>
         <Stack spacing={2}>
+          {issue.urgency_reasons?.length > 0 && (
+            <Alert severity={issue.urgency >= 60 ? "error" : issue.urgency >= 35 ? "warning" : "info"} icon={false}
+              action={issue.suggested_priority !== priority && <Button size="small" color="inherit" onClick={() => setPriority(issue.suggested_priority)}>Use</Button>}>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>Suggested: {priorityOf(issue.suggested_priority).label} ({issue.urgency} of 100)</Typography>
+              <Box component="ul" sx={{ m: 0, pl: 2.25 }}>
+                {issue.urgency_reasons.map((reason) => <Typography component="li" variant="body2" key={reason.text}>{reason.text}</Typography>)}
+              </Box>
+            </Alert>
+          )}
           <TextField select label="Assigned to" value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} fullWidth>
             <MenuItem value="">Unassigned</MenuItem>
             {assignees.map((a) => (
@@ -360,6 +370,7 @@ const IssueDetails = ({ id }) => {
         <Stack spacing={2}>
           <EvidenceCard issue={issue} onSaved={showSaved} onError={showError} />
           <TriageCard issue={issue} onSaved={showSaved} onError={showError} />
+          <HandoverCard issue={issue} onSaved={showSaved} onError={showError} />
           <RepairCard issue={issue} onSaved={showSaved} onError={showError} />
           <Card>
             <CardContent>

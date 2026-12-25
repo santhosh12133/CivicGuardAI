@@ -16,6 +16,8 @@ export const checkTitle = ({ kind, reason }) =>
     day_90: "90-day check",
     liability: "Before the liability ends",
     resident: "A resident says it is not fixed",
+    rain: reason || "After heavy rain",
+    random: "Random check",
     manual: reason || "Asked for by staff",
   })[kind] || "Check";
 

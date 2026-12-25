@@ -223,8 +223,87 @@ export const repairsAPI = {
     return (await api.post(`/repair-checks/${checkId}/result`, form)).data;
   },
   plan: async (issueId, visit) => (await api.post(`/issues/${issueId}/repair-checks`, visit)).data,
-  notice: async (issueId) => (await api.get(`/issues/${issueId}/notice`)).data,
+  notice: async (issueId, lang = "en") => (await api.get(`/issues/${issueId}/notice`, { params: { lang } })).data,
   recordNotice: async (issueId, notice) => (await api.post(`/issues/${issueId}/notice`, notice)).data,
+};
+
+// What somebody saw at a place, as a form with the photo. `client_ref` makes sending it twice harmless.
+const visitForm = ({ result, note, photoNo, photo, position, ref }) => {
+  const form = new FormData();
+  form.append("result", result);
+  if (note) form.append("note", note);
+  if (photoNo) form.append("photo_no", photoNo);
+  if (position) {
+    form.append("latitude", String(position.latitude));
+    form.append("longitude", String(position.longitude));
+  }
+  if (ref) form.append("client_ref", ref);
+  if (photo) form.append("image", photo);
+  return form;
+};
+
+// What another agency has to repair: an issue, or a complaint from the city's
+// files. All return the issue or the complaint.
+const handovers = (base) => ({
+  send: async (id, details) => (await api.post(`${base}/${id}/handover`, details)).data,
+  update: async (id, details) => (await api.put(`${base}/${id}/handover`, details)).data,
+  giveBack: async (id, note) => (await api.post(`${base}/${id}/handover/return`, { note })).data,
+  confirm: async (id, { photo, note }) => {
+    const form = new FormData();
+    if (note) form.append("note", note);
+    form.append("image", photo);
+    return (await api.post(`${base}/${id}/handover/confirm`, form)).data;
+  },
+});
+export const handoverAPI = handovers("/issues");
+export const recordHandoverAPI = handovers("/city/records");
+
+// The city's own complaints and works, and what follows from them.
+export const cityAPI = {
+  summary: async () => (await api.get("/city/summary")).data,
+  records: async (params, { signal } = {}) => {
+    const response = await api.get("/city/records", { params, signal });
+    return { records: response.data, total: Number(response.headers["x-total-count"] ?? response.data.length) };
+  },
+  record: async (id) => (await api.get(`/city/records/${id}`)).data,
+  place: async (id) => (await api.get(`/city/records/${id}/place`)).data,
+  spreadsheet: async (params) => (await api.get("/city/records.csv", { params, responseType: "blob" })).data,
+  decide: async (id, decision) => (await api.post(`/city/records/${id}/decision`, decision)).data,
+  visit: async (id, seen) => (await api.post(`/city/records/${id}/visits`, visitForm(seen))).data,
+  imports: async () => (await api.get("/city/imports")).data,
+  upload: async ({ kind, placeKind, file, onProgress }) => {
+    const form = new FormData();
+    form.append("file", file);
+    return (
+      await api.post("/city/imports", form, {
+        params: { kind, ...(placeKind && { place_kind: placeKind }) },
+        timeout: 0,
+        onUploadProgress: ({ loaded, total }) => total && onProgress?.(loaded / total),
+      })
+    ).data;
+  },
+  refusedRows: async (id) => (await api.get(`/city/imports/${id}/refused.csv`, { responseType: "blob" })).data,
+  wards: async (category) => (await api.get("/city/wards", { params: category ? { category } : {} })).data,
+  contractors: async () => (await api.get("/city/contractors")).data,
+  rules: async () => (await api.get("/city/note-rules")).data,
+  saveRules: async (text) => (await api.put("/city/note-rules", { text })).data,
+  tryNote: async (note, rules) => (await api.post("/city/note-rules/try", { note, ...(rules && { rules }) })).data,
+  rain: async () => (await api.get("/city/rain")).data,
+  addRain: async (day, mm) => (await api.post("/city/rain", { day, mm })).data,
+  risk: async () => (await api.get("/city/risk")).data,
+  learn: async () => (await api.post("/city/risk/learn")).data,
+  restoreTests: async () => (await api.get("/city/restore-tests")).data,
+};
+
+export const trialsAPI = {
+  list: async () => (await api.get("/trials")).data,
+  get: async (id) => (await api.get(`/trials/${id}`)).data,
+  start: async (trial) => (await api.post("/trials", trial)).data,
+  visit: async (id, number, seen) => (await api.post(`/trials/${id}/sites/${number}/visits`, visitForm(seen))).data,
+  day: async (id, entry) => (await api.put(`/trials/${id}/days`, entry)).data,
+  fault: async (id, fault) => (await api.post(`/trials/${id}/faults`, fault)).data,
+  fixFault: async (id, faultId, change) => (await api.put(`/trials/${id}/faults/${faultId}`, change)).data,
+  finish: async (id, reason) => (await api.post(`/trials/${id}/finish`, { reason: reason || null })).data,
 };
 
 export const notificationsAPI = {

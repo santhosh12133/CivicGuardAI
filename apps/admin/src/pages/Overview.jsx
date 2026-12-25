@@ -83,7 +83,7 @@ const Panel = ({ title, subtitle, action, children, sx }) => (
 const heldText = ({ holding, failed }) => (holding + failed ? `${holding} of ${holding + failed} held` : "No visits yet");
 
 const RepairsPanel = ({ repairs, onOpen }) => {
-  const { visited, after30Days, after90Days, residents, closures, byResponsible } = repairs;
+  const { visited, after30Days, after90Days, residents, closures, assigned, byResponsible } = repairs;
   const answers = residents.fixed + residents.notFixed;
   const visits = visited.holding + visited.failed + visited.unclear + visited.not_found;
   const facts = [
@@ -91,6 +91,8 @@ const RepairsPanel = ({ repairs, onOpen }) => {
     ["At the 90-day check", heldText(after90Days)],
     ["Residents who answered", answers ? `${residents.fixed} of ${answers} say it is fixed` : "None yet"],
     ["Closed with a photo of the work", closures.total ? `${closures.withPhoto} of ${closures.total}` : "None closed"],
+    // Half of the reports were given to somebody faster than this.
+    ...(assigned ? [["Until a report is given to somebody", assigned.total ? `${formatHours(assigned.medianHours)} (median of ${assigned.total})` : "None given yet"]] : []),
   ];
   return (
     <Panel

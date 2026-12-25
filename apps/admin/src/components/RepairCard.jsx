@@ -6,6 +6,7 @@ import { formatDay, localDate } from "../categories";
 import { RESPONSIBLE_TYPES, RESULTS, announceChange, checkTitle, dueText, isDue, responsibleText } from "../repairs";
 import RecordVisitDialog from "./RecordVisitDialog";
 import NoticeDialog from "./NoticeDialog";
+import PhotoComparison from "./PhotoComparison";
 
 const ResponsibleForm = ({ issue, onSaved, onError }) => {
   const [parties, setParties] = useState([]);
@@ -40,8 +41,17 @@ const ResponsibleForm = ({ issue, onSaved, onError }) => {
     }
   };
 
+  // Who made the road here, from the city's file of works.
+  const works = (issue.works || []).filter((work) => work.contractor !== name || (work.liable_until || "") !== until);
   return (
     <Stack spacing={2}>
+      {works.map((work) => (
+        <Alert key={work.id} severity="info" icon={false}
+          action={<Button size="small" onClick={() => { setType("contractor"); setName(work.contractor); setUntil(work.liable_until || ""); }}>Use</Button>}>
+          <strong>{work.contractor}</strong> finished work {work.distance_m === null ? "with this job code" : `${work.distance_m} m from here`} on {formatDay(work.completed_on)}
+          {work.liable_until ? `, ${work.liable ? "liable until" : "liability ended"} ${formatDay(work.liable_until)}` : ""} (job {work.job_code}).
+        </Alert>
+      ))}
       <TextField select label="Who must act if it fails" value={type} onChange={(e) => setType(e.target.value)} fullWidth>
         <MenuItem value="">Not recorded</MenuItem>
         {RESPONSIBLE_TYPES.map((item) => <MenuItem key={item.id} value={item.id}>{item.label}</MenuItem>)}
@@ -121,6 +131,12 @@ const RepairCard = ({ issue, onSaved, onError }) => {
             : "After it is resolved, visits are planned for 30 and 90 days later."}
         </Typography>
         <Stack spacing={2}>
+          {resolved && issue.risk !== null && issue.risk !== undefined && (
+            <Alert severity={issue.risk >= 0.5 ? "warning" : "info"}>
+              About {Math.round(issue.risk * 100)} in 100 such repairs are reported again within 90 days.
+              {issue.risk_reasons?.length > 0 && ` ${issue.risk_reasons.join(". ")}.`}
+            </Alert>
+          )}
           {earlier.length > 0 && (
             <Alert severity="warning" icon={false}>
               <Typography variant="body2" sx={{ fontWeight: 600 }}>This spot was repaired before</Typography>
@@ -170,6 +186,7 @@ const RepairCard = ({ issue, onSaved, onError }) => {
                       {[checkTitle(check), formatDay(localDate(new Date(check.checked_at))), check.checked_by?.name || "Removed account",
                         check.distance_m === null ? "position not recorded" : `${check.distance_m} m from the spot`].join(" · ")}
                     </Typography>
+                    {check.comparison && check.photo_url && <PhotoComparison comparison={check.comparison} newer={check.photo_url} />}
                   </Box>
                 </Stack>
               ))}

@@ -15,6 +15,10 @@ const Dashboard = lazy(() => import("./pages/Dashboard"));
 const IssueDetails = lazy(() => import("./pages/IssueDetails"));
 const MapView = lazy(() => import("./pages/MapView"));
 const RepairChecks = lazy(() => import("./pages/RepairChecks"));
+const CityRecords = lazy(() => import("./pages/CityRecords"));
+const PlaceVisit = lazy(() => import("./pages/PlaceVisit"));
+const Trials = lazy(() => import("./pages/Trials"));
+const TrialDetails = lazy(() => import("./pages/TrialDetails"));
 const Staff = lazy(() => import("./pages/Staff"));
 const Activity = lazy(() => import("./pages/Activity"));
 
@@ -83,6 +87,10 @@ function App() {
         <Route path="/map" element={<ProtectedLayout><MapView /></ProtectedLayout>} />
         <Route path="/checks" element={<ProtectedLayout><RepairChecks /></ProtectedLayout>} />
         <Route path="/issue/:id" element={<ProtectedLayout><IssueDetails /></ProtectedLayout>} />
+        <Route path="/city" element={<ProtectedLayout><CityRecords /></ProtectedLayout>} />
+        <Route path="/city/visit/:id" element={<ProtectedLayout><PlaceVisit /></ProtectedLayout>} />
+        <Route path="/trials" element={<ProtectedLayout><Trials /></ProtectedLayout>} />
+        <Route path="/trials/:id" element={<ProtectedLayout><TrialDetails /></ProtectedLayout>} />
         <Route path="/staff" element={<ProtectedLayout adminOnly><Staff /></ProtectedLayout>} />
         <Route path="/activity" element={<ProtectedLayout adminOnly><Activity /></ProtectedLayout>} />
         <Route path="*" element={<Navigate to="/" replace />} />
