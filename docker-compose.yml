@@ -55,6 +55,13 @@ services:
       RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-300}
       AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-30}
       REPORTS_PER_HOUR: ${REPORTS_PER_HOUR:-20}
+      # The helper service below. Empty: CivicFix works without it.
+      HELPER_URL: ${HELPER_URL:-}
+      HELPER_KEY: ${HELPER_KEY:-}
+      # City files and rain (see docs/reference/configuration.md)
+      CITY_BOUNDS: ${CITY_BOUNDS:-}
+      RAIN_URL: ${RAIN_URL:-}
+      RANDOM_CHECK_ONE_IN: ${RANDOM_CHECK_ONE_IN:-10}
       LOG_REQUESTS: ${LOG_REQUESTS:-true}
       # Optional sign-in methods (off unless set; see docs/reference/configuration.md)
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -107,6 +114,26 @@ services:
       resources:
         limits:
           memory: 64m
+    logging: *logging
+
+  # Hides faces and number plates, compares photos, predicts repeat complaints. Off unless
+  # COMPOSE_PROFILES=helper and HELPER_URL=http://civicfix-helper:8000 are set in .env
+  # (setup-server.sh does that on servers with at least 3.5 GB of memory). Never reachable from outside.
+  civicfix-helper:
+    profiles: [helper]
+    build:
+      context: ./apps/ai
+    restart: unless-stopped
+    environment:
+      AI_KEY: ${HELPER_KEY:-}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
     logging: *logging
 
 volumes:

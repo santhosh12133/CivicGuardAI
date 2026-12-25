@@ -29,7 +29,9 @@
 #   --no-update           use the code already in --app-dir as it is (no git pull)
 #   --no-firewall         standalone: do not open ports 80/443 in the host firewall
 #   --no-swap             standalone: do not create a swap file on small machines
-#   --no-backups          do not install the daily database backup job
+#   --helper auto|on|off  the helper service (hides faces and number plates, compares photos, predicts repeat
+#                         complaints). auto (default): on with at least 3.5 GB of memory. The choice is kept.
+#   --no-backups          do not install the daily database backup job and the quarterly restore test
 #   --min-free-mb N       refuse to build with less than N MB of memory available (default 700)
 set -euo pipefail
 
@@ -48,6 +50,7 @@ UPDATE=1
 FIREWALL=1
 SWAP=1
 BACKUPS=1
+HELPER=""
 MIN_FREE_MB=700
 CREDENTIALS_FILE="/root/civicfix-credentials.txt"
 SITE_FILE_NAME="civicfix.caddy"
@@ -72,9 +75,10 @@ while [ $# -gt 0 ]; do
     --no-update) UPDATE=0; shift ;;
     --no-firewall) FIREWALL=0; shift ;;
     --no-swap) SWAP=0; shift ;;
+    --helper) HELPER="${2:?}"; shift 2 ;;
     --no-backups) BACKUPS=0; shift ;;
     --min-free-mb) MIN_FREE_MB="${2:?}"; shift 2 ;;
-    -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
     *) die "Unknown option: $1 (see --help)" ;;
   esac
 done
@@ -82,6 +86,7 @@ done
 [ "$(id -u)" -eq 0 ] || die "Run as root: sudo bash setup-server.sh ..."
 [[ "$NAME_LABEL" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "--name must be lower-case letters, digits and dashes"
 case "$MODE" in auto|standalone|shared) ;; *) die "--mode must be auto, standalone or shared" ;; esac
+case "$HELPER" in ""|auto|on|off) ;; *) die "--helper must be auto, on or off" ;; esac
 
 # ----------------------------------------------------------------------------- server
 log "Checking the server"
@@ -248,6 +253,22 @@ set_env API_PROTOCOL "$SCHEME"
 set_env PUBLIC_API_URL "$ORIGIN"
 set_env ADMIN_URL "$ORIGIN"
 set_env VITE_API_URL "$ORIGIN/api"
+# The helper service. A choice made before is kept until --helper says otherwise.
+if [ -z "$HELPER" ]; then
+  if ! grep -q '^HELPER_KEY=..*' .env; then HELPER=auto; elif [ -n "$(env_value HELPER_URL)" ]; then HELPER=on; else HELPER=off; fi
+fi
+if [ "$HELPER" = auto ]; then
+  if [ "$MEM_MB" -ge 3500 ]; then HELPER=on; else HELPER=off; fi
+fi
+[ -n "$(env_value HELPER_KEY)" ] || set_env HELPER_KEY "$(openssl rand -hex 24)"
+if [ "$HELPER" = on ]; then
+  set_env COMPOSE_PROFILES helper
+  set_env HELPER_URL "http://civicfix-helper:8000"
+else
+  set_env COMPOSE_PROFILES ""
+  set_env HELPER_URL ""
+  echo "Helper service: off (needs 3.5 GB of memory; this server has ${MEM_MB} MB). Faces and number plates are not hidden."
+fi
 umask 022
 COMPOSE=(docker compose)
 
@@ -257,6 +278,9 @@ log "Building CivicFix (the first build takes 5-15 minutes; up to 40 on a 1 GB s
 for service in civicfix-api civicfix-admin; do
   "${COMPOSE[@]}" build "$service" || die "Building $service failed (see above). Re-run the same command once; if it fails again, send the last 40 lines."
 done
+if [ "$HELPER" = on ]; then
+  "${COMPOSE[@]}" build civicfix-helper || die "Building the helper service failed (see above). Re-run the same command once, or continue without it: --helper off"
+fi
 log "Starting CivicFix"
 "${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout 600 \
   || {
@@ -322,9 +346,9 @@ fi
 
 # ----------------------------------------------------------------------------- backups
 if [ "$BACKUPS" -eq 1 ]; then
-  log "Installing the daily backup job (03:10, keeps 7 days in /var/backups/civicfix)"
-  printf 'SHELL=/bin/bash\n10 3 * * * root APP_DIR=%s %s/deploy/backup.sh >> /var/log/civicfix-backup.log 2>&1\n' \
-    "$APP_DIR" "$APP_DIR" > /etc/cron.d/civicfix
+  log "Installing the daily backup job (03:10, keeps 7 days in /var/backups/civicfix) and the quarterly restore test"
+  printf 'SHELL=/bin/bash\n10 3 * * * root APP_DIR=%s %s/deploy/backup.sh >> /var/log/civicfix-backup.log 2>&1\n40 3 2 1,4,7,10 * root APP_DIR=%s %s/deploy/restore-test.sh >> /var/log/civicfix-backup.log 2>&1\n' \
+    "$APP_DIR" "$APP_DIR" "$APP_DIR" "$APP_DIR" > /etc/cron.d/civicfix
   chmod 644 /etc/cron.d/civicfix
 fi
 
@@ -344,6 +368,13 @@ for _ in $(seq 1 45); do   # the first HTTPS certificate can take a minute or tw
 done
 if [ "$OK" -eq 1 ]; then
   echo "API:           OK ($ORIGIN/health)"
+  if [ "$HELPER" = on ]; then
+    if "${COMPOSE[@]}" exec -T civicfix-api node -e "fetch(process.env.HELPER_URL + '/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))" >/dev/null 2>&1; then
+      echo "Helper:        OK (faces and number plates are hidden)"
+    else
+      warn "The helper service did not answer; check: cd $APP_DIR && sudo docker compose logs civicfix-helper"
+    fi
+  fi
   if probe /api/auth/providers >/dev/null 2>&1; then echo "Sign-in API:   OK"; else warn "Sign-in API did not answer"; fi
   PAGE=$(probe / 2>/dev/null || true)
   if [[ "$PAGE" == *'<title>CivicFix Admin</title>'* ]]; then echo "Admin portal:  OK"; else warn "Admin portal did not answer"; fi

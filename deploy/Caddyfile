@@ -8,7 +8,13 @@
 {$SITE_ADDRESS} {
 	encode zstd gzip
 
-	request_body {
+	# The city's own files (City records > Files) are large; everything else is a photo at most.
+	@cityfile path /api/city/imports
+	@smaller not path /api/city/imports
+	request_body @cityfile {
+		max_size 410MB
+	}
+	request_body @smaller {
 		max_size 12MB
 	}
 

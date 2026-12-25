@@ -11,6 +11,7 @@ on:
       - "docker-compose.yml"
       - "apps/api/**"
       - "apps/admin/**"
+      - "apps/ai/**"
       - ".github/workflows/server-deploy.yml"
       - ".github/ci/**"
   pull_request:
@@ -19,6 +20,7 @@ on:
       - "docker-compose.yml"
       - "apps/api/**"
       - "apps/admin/**"
+      - "apps/ai/**"
       - ".github/workflows/server-deploy.yml"
       - ".github/ci/**"
   workflow_dispatch:
@@ -126,13 +128,62 @@ jobs:
           file /tmp/back.jpg | grep -q JPEG || fail "served photo is not a JPEG"
           echo "[PASS] photo served through Caddy at $url"
 
+      - name: The helper service hides a face, is not reachable from outside, and the photo changes for good
+        run: |
+          fail() { echo "[FAIL] $1"; exit 1; }
+          CF=(sudo docker compose)
+          grep -q '^Helper:        OK' install.log || fail "helper not reported as working"
+          "${CF[@]}" ps --services | grep -qx civicfix-helper || fail "helper not running"; echo "[PASS] helper service running (chosen automatically)"
+          ! docker port "$("${CF[@]}" ps -q civicfix-helper)" | grep -q . || fail "helper publishes a port"; echo "[PASS] helper publishes no port"
+          token=$(curl -fsS -H "Host: $CF_HOST" -H 'Content-Type: application/json' -X POST http://127.0.0.1/api/auth/login \
+            -d '{"email":"citizen@example.com","password":"citizen-pass-123"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+          cp apps/ai/tests/face.jpg /tmp/face.jpg
+          exiftool -q -overwrite_original -Make=CI -Model=Runner \
+            -DateTimeOriginal="$(date -u -d '-3 minutes' '+%Y:%m:%d %H:%M:%S')" -OffsetTimeOriginal=+00:00 \
+            -GPSLatitude=12.9352 -GPSLatitudeRef=N -GPSLongitude=77.6245 -GPSLongitudeRef=E /tmp/face.jpg
+          url=$(curl -fsS -H "Host: $CF_HOST" -H "Authorization: Bearer $token" -X POST http://127.0.0.1/api/issues \
+            -F title="Broken pavement" -F description="Somebody is in the photo" -F category=pothole \
+            -F latitude=12.9352 -F longitude=77.6245 -F image=@/tmp/face.jpg | python3 -c 'import json,sys; d=json.load(sys.stdin); print((d.get("issue") or d)["photo_url"])')
+          curl -fsS -H "Host: $CF_HOST" -o /tmp/hidden.jpg "http://127.0.0.1/uploads/${url##*/}"
+          faces() { "${CF[@]}" exec -T civicfix-helper python -c 'import sys, cv2, numpy; from civicfix_ai import photos; print(len(photos.Finder().find_faces(cv2.imdecode(numpy.frombuffer(sys.stdin.buffer.read(), numpy.uint8), 1))))' < "$1"; }
+          [ "$(faces /tmp/face.jpg)" -ge 1 ] || fail "the test photo has no face"
+          [ "$(faces /tmp/hidden.jpg)" = 0 ] || fail "the stored photo still shows the face"; echo "[PASS] the face is hidden in the stored photo"
+
+      - name: A large file from the city comes through Caddy and is read
+        run: |
+          fail() { echo "[FAIL] $1"; exit 1; }
+          pw=$(sudo sed -n 's/.*admin  admin@example.com  password: //p' "$CREDS"); echo "::add-mask::$pw"
+          token=$(curl -fsS -H "Host: $CF_HOST" -H 'Content-Type: application/json' -X POST http://127.0.0.1/api/auth/login \
+            -d "{\"email\":\"admin@example.com\",\"password\":\"$pw\"}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+          python3 - <<'PY'
+          import datetime
+          today = datetime.date.today()
+          with open("/tmp/complaints.csv", "w") as f:
+              f.write("Complaint ID,Sub Category,Grievance Date,Status,Closed On,Ward Name,Location,Latitude,Longitude,Remarks\n")
+              for n in range(200000):
+                  filed = today - datetime.timedelta(days=30 + n % 300)
+                  f.write(f"{n},Potholes,{filed},Closed,{filed + datetime.timedelta(days=9)},Ward {n % 40},{n} Main Road,{12.9 + n % 1000 / 10000:.4f},{77.6 + n % 999 / 10000:.4f},{'work will be taken up' if n % 3 else 'attended'}\n")
+          PY
+          size=$(stat -c %s /tmp/complaints.csv); [ "$size" -gt 13000000 ] || fail "the test file is too small"
+          id=$(curl -fsS -H "Host: $CF_HOST" -H "Authorization: Bearer $token" -F file=@/tmp/complaints.csv \
+            "http://127.0.0.1/api/city/imports?kind=complaints" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          for _ in $(seq 1 60); do
+            job=$(curl -fsS -H "Host: $CF_HOST" -H "Authorization: Bearer $token" "http://127.0.0.1/api/city/imports/$id")
+            case "$job" in *'"status":"done"'*) break ;; *'"status":"failed"'*) fail "$job" ;; esac
+            sleep 3
+          done
+          echo "$job" | python3 -c 'import json,sys; j=json.load(sys.stdin); print(j["rows_read"], j["added"]); assert j["added"] == 200000' || fail "not all rows were read"
+          echo "[PASS] $size bytes read, 200,000 complaints"
+          code=$(head -c 13000000 /dev/urandom | curl -s -o /dev/null -w '%{http_code}' -H "Host: $CF_HOST" -H "Authorization: Bearer $token" -F title=x -F "image=@-;filename=a.jpg" http://127.0.0.1/api/issues || true)
+          [ "$code" = 413 ] || fail "a 13 MB photo returned $code"; echo "[PASS] other uploads are still limited"
+
       - name: Re-run keeps secrets, data and the admin account
         run: |
           fail() { echo "[FAIL] $1"; exit 1; }
-          before=$(sudo grep -E '^(POSTGRES_PASSWORD|JWT_SECRET)=' .env | sha256sum)
+          before=$(sudo grep -E '^(POSTGRES_PASSWORD|JWT_SECRET|HELPER_KEY|HELPER_URL)=' .env | sha256sum)
           sudo bash deploy/setup-server.sh --site-address "http://$CF_HOST" --app-dir "$GITHUB_WORKSPACE" \
             --no-update --admin-email admin@example.com | tee rerun.log
-          after=$(sudo grep -E '^(POSTGRES_PASSWORD|JWT_SECRET)=' .env | sha256sum)
+          after=$(sudo grep -E '^(POSTGRES_PASSWORD|JWT_SECRET|HELPER_KEY|HELPER_URL)=' .env | sha256sum)
           [ "$before" = "$after" ] || fail "secrets changed"; echo "[PASS] secrets unchanged"
           grep -q "already exists; password unchanged" rerun.log || fail "admin account not kept"
           [ "$(sudo grep -c ' admin ' "$CREDS")" = 1 ] || fail "second password issued"; echo "[PASS] admin account kept"
@@ -186,6 +237,21 @@ jobs:
           grep -q "TABLE DATA public issues" restore-list.txt || { echo "[FAIL] issues table missing from dump"; exit 1; }
           echo "[PASS] dump contains issues and photos"
 
+      - name: The backup can be restored, and the city can take its records with it
+        run: |
+          fail() { echo "[FAIL] $1"; exit 1; }
+          sudo BACKUP_DIR=/tmp/cf-backups APP_DIR="$GITHUB_WORKSPACE" deploy/restore-test.sh || fail "restore test"
+          result() { sudo docker compose exec -T civicfix-db psql -U civicfix -d civicfix -tAc "$1" < /dev/null; }
+          [ "$(result 'SELECT ok FROM restore_tests ORDER BY id DESC LIMIT 1')" = t ] || fail "result not recorded"
+          [ "$(result "SELECT count(*) FROM pg_database WHERE datname = 'civicfix_restore_test'")" = 0 ] || fail "test copy left behind"; echo "[PASS] backup restored into a copy, checked, copy removed"
+          # A backup that is no good must not pass.
+          head -c 20000 /dev/urandom > /tmp/broken.dump
+          ! sudo BACKUP_DIR=/tmp/cf-backups APP_DIR="$GITHUB_WORKSPACE" deploy/restore-test.sh /tmp/broken.dump || fail "a broken backup passed"; echo "[PASS] a broken backup is noticed"
+          grep -q '^40 3 2 1,4,7,10 \* root .*/deploy/restore-test.sh' /etc/cron.d/civicfix || fail "restore test not scheduled"; echo "[PASS] restore test scheduled every quarter"
+          sudo APP_DIR="$GITHUB_WORKSPACE" deploy/hand-over-data.sh /tmp/cf-handover
+          sudo sh -c 'cd /tmp/cf-handover && tar xzf civicfix-records-*.tar.gz && cd civicfix-records-*/ && sha256sum -c --quiet SHA256SUMS && cat README.txt && ls photos | wc -l && grep -c "Pothole near the bus stop" issues.csv' || fail "hand-over copy"
+          ! sudo sh -c 'grep -rl citizen@example.com /tmp/cf-handover/civicfix-records-*/' || fail "a resident's address is in the copy"; echo "[PASS] records handed over in open formats, without residents"
+
       - name: Memory use
         if: always()
         run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'
@@ -223,7 +289,7 @@ jobs:
       - name: Install with deploy/setup-server.sh (standalone)
         run: >-
           sudo bash deploy/setup-server.sh --site-address "http://$CF_HOST" --app-dir "$GITHUB_WORKSPACE"
-          --no-update --no-firewall --no-swap --admin-email admin@example.com | tee install.log
+          --no-update --no-firewall --no-swap --helper off --admin-email admin@example.com | tee install.log
 
       - name: Verify
         run: |
@@ -237,6 +303,8 @@ jobs:
           echo "$ports"
           [ "$(echo "$ports" | grep -c -- '->')" = 1 ] || fail "only Caddy may publish ports"
           echo "$ports" | grep -- '->' | grep -q caddy || fail "published port is not Caddy's"; echo "[PASS] only Caddy publishes ports"
+          grep -q "^Helper service: off" install.log || fail "--helper off"
+          sudo grep -q '^HELPER_URL=$' .env || fail "HELPER_URL"; echo "[PASS] works without the helper service"
           sudo grep -q '^COMPOSE_FILE=docker-compose.yml:deploy/docker-compose.standalone.yml$' .env || fail "COMPOSE_FILE"
           [ "$(sudo docker compose ps --services | sort | tr '\n' ' ')" = "caddy civicfix-admin civicfix-api civicfix-db " ] \
             || fail "plain docker compose does not see the stack"; echo "[PASS] plain 'docker compose' uses the right files"

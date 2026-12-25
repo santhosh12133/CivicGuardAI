@@ -31,6 +31,11 @@ env:
   # A test phone number with a fixed code, for the app's phone sign-in flow.
   TEST_OTP_PHONE: "+919999900001"
   TEST_OTP_CODE: "246810"
+  # Visits picked at random would change what the tests see.
+  RANDOM_CHECK_ONE_IN: "0"
+  # The helper service: hides faces and number plates, compares photos.
+  HELPER_URL: http://127.0.0.1:8801
+  HELPER_KEY: e2e-helper-key-0123456789abcdef
   # Very short access tokens, so both apps renew their session during the tests.
   ACCESS_TOKEN_TTL: 30s
 
@@ -61,6 +66,21 @@ jobs:
           cache-dependency-path: |
             apps/api/package-lock.json
             apps/admin/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: apps/ai/requirements.txt
+
+      - name: Start the helper service
+        working-directory: apps/ai
+        run: |
+          pip install -q -r requirements.txt
+          python get_models.py models
+          AI_KEY="$HELPER_KEY" nohup uvicorn civicfix_ai.server:app --port 8801 > "$RUNNER_TEMP/helper.log" 2>&1 &
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8801/health && exit 0; sleep 2; done
+          cat "$RUNNER_TEMP/helper.log"; exit 1
 
       - name: Start the API
         working-directory: apps/api

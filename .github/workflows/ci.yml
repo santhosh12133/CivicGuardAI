@@ -42,6 +42,37 @@ jobs:
         working-directory: apps/api
         run: npm test
 
+  helper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: apps/ai/requirements*.txt
+      - name: Install the helper service
+        working-directory: apps/ai
+        run: |
+          pip install -r requirements-dev.txt
+          python get_models.py models
+      - name: Run its tests
+        working-directory: apps/ai
+        run: python -m pytest -q
+      - name: Build its container image
+        run: docker build --pull -t civicfix-helper:ci apps/ai
+      - name: The image starts as it runs on a server, and refuses requests without the key
+        run: |
+          key=ci-key-that-is-long-enough-123
+          docker run -d --name helper --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true --memory 1536m \
+            -e AI_KEY="$key" -p 127.0.0.1:8000:8000 civicfix-helper:ci
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health && break; sleep 2; done
+          [ "$(docker exec helper id -u)" != 0 ]
+          post() { curl -s -o /dev/null -w '%{http_code}' "$@" -F photo=@apps/ai/tests/face.jpg http://127.0.0.1:8000/v1/photos/hide; }
+          [ "$(post)" = 401 ]
+          [ "$(post -H "Authorization: Bearer $key")" = 200 ]
+          docker logs helper
+
   admin:
     runs-on: ubuntu-latest
     steps:
