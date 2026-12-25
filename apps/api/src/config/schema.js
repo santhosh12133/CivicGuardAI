@@ -20,6 +20,15 @@ const INDEXES = [
   'CREATE UNIQUE INDEX IF NOT EXISTS issues_user_client_ref ON issues (user_id, client_ref) WHERE client_ref IS NOT NULL',
 ];
 
+// resolved_at of issues that a version without that column resolved or reopened.
+// Changes nothing on later starts.
+const DATA_FIXES = [
+  `UPDATE issues SET resolved_at = COALESCE(
+      (SELECT MAX(created_at) FROM issue_updates u WHERE u.issue_id = issues.id AND u.to_status = 'Resolved'), created_at)
+    WHERE status = 'Resolved' AND resolved_at IS NULL`,
+  `UPDATE issues SET resolved_at = NULL WHERE status <> 'Resolved' AND resolved_at IS NOT NULL`,
+];
+
 // Any number; every instance must use the same one.
 const SCHEMA_LOCK = 719_204_511;
 
@@ -75,7 +84,7 @@ const updateSchema = async () => {
     }
   }
 
-  for (const statement of INDEXES) await sequelize.query(statement);
+  for (const statement of [...INDEXES, ...DATA_FIXES]) await sequelize.query(statement);
 
   if (added.length) console.log('Updated database schema:', added.join(', '));
   return added;

@@ -1,25 +1,25 @@
 const { validationResult } = require('express-validator');
 const { Op, fn, col, QueryTypes, UniqueConstraintError } = require('sequelize');
-const { Issue, IssueUpdate, IssueSupport, User, sequelize, statuses, PRIORITIES } = require('../models');
+const { Issue, IssueUpdate, IssueSupport, RepairCheck, User, sequelize, statuses, PRIORITIES } = require('../models');
 const { CATEGORIES, CATEGORY_IDS, DEFAULT_CATEGORY } = require('../constants/categories');
 const {
   STAFF_ROLES,
   isStaff,
   reporterInclude,
   staffListIncludes,
-  detailIncludes,
-  detailOrder,
   serializeIssue,
 } = require('../utils/serializeIssue');
 const { reverseGeocode } = require('../utils/geocoding');
 const { toCsvRow, CSV_BOM } = require('../utils/csv');
-const { savePhoto, storedName, deletePhotos } = require('../utils/photoStore');
+const { deletePhotos } = require('../utils/photoStore');
 const { withUpload } = require('../middleware/upload');
-const { processPhoto } = require('../services/photoProcessing');
+const { PHOTO_NOT_PROCESSED, storeUpload } = require('../services/uploads');
+const { issueDetail, supportedAmong } = require('../services/issueDetail');
 const { REVIEW_REASONS, checkPhoto } = require('../services/evidence');
-const { hasSimilarPhoto, findPossibleDuplicates, findNearby } = require('../services/duplicates');
+const { hasSimilarPhoto, findNearby } = require('../services/duplicates');
 const { MAX_UNPAGED, buildWhere, orderFor, overdueWhere } = require('../services/issueQuery');
 const { notifyFollowers, notifyAssignee } = require('../services/notifications');
+const repairs = require('../services/repairs');
 const audit = require('../services/audit');
 
 const isValidTimeZone = (tz) => {
@@ -31,54 +31,6 @@ const isValidTimeZone = (tz) => {
   }
 };
 const isoDate = (date) => date.toISOString().slice(0, 10);
-
-// Public URL of a stored photo. API_HOST / API_PROTOCOL are for servers
-// reached through a tunnel or proxy that hides the public address.
-const photoUrlFor = (req, name) => {
-  const host = process.env.API_HOST || req.get('host');
-  const protocol = process.env.API_PROTOCOL || req.protocol || 'http';
-  return `${protocol}://${host}/uploads/${name}`;
-};
-
-const PHOTO_NOT_PROCESSED = 'This photo could not be processed. Please take a new one and try again.';
-
-// Re-encodes the uploaded photo and stores it. Photos are public, so the
-// original, with its metadata, is never kept. Returns null if the file can't be
-// decoded. withUpload() removes the stored photo again unless the controller
-// sets req.photoInUse.
-const storeUpload = async (req, options) => {
-  let processed;
-  try {
-    processed = await processPhoto(req.file.path, options);
-  } catch (error) {
-    console.warn('Could not process an uploaded photo:', error.message);
-    return null;
-  }
-  req.storedPhoto = storedName(req.file.filename);
-  await savePhoto({ name: req.storedPhoto, data: processed.data, thumb: processed.thumb });
-  return { url: photoUrlFor(req, req.storedPhoto), phash: processed.phash };
-};
-
-// Which of these issues the viewer said "I see this too" about.
-const supportedAmong = async (issues, viewer) => {
-  if (!viewer || !issues.length) return new Set();
-  const rows = await IssueSupport.findAll({
-    where: { user_id: viewer.userId, issue_id: issues.map((issue) => issue.id) },
-    attributes: ['issue_id'],
-    raw: true,
-  });
-  return new Set(rows.map((row) => row.issue_id));
-};
-
-// Shapes an issue for the person asking. Staff also get the reports that may
-// describe the same problem.
-const issueDetail = async (id, viewer) => {
-  const issue = await Issue.findByPk(id, { include: detailIncludes, order: detailOrder });
-  if (!issue) return null;
-  const detail = serializeIssue(issue, viewer, await supportedAmong([issue], viewer));
-  if (isStaff(viewer)) detail.possible_duplicates = await findPossibleDuplicates(issue);
-  return detail;
-};
 
 const createIssue = withUpload(async (req, res, next) => {
   try {
@@ -301,7 +253,9 @@ const CSV_COLUMNS = [
   ['Latitude', (issue) => Number(issue.latitude)],
   ['Longitude', (issue) => Number(issue.longitude)],
   ['Reported (UTC)', (issue) => issue.created_at.toISOString()],
-  ['Resolved (UTC)', (issue) => issue.resolved_at],
+  ['Resolved (UTC)', (issue) => issue.resolved_at?.toISOString()],
+  ['Responsible', (issue) => issue.responsible_name || issue.responsible_type],
+  ['Liable until', (issue) => issue.liable_until],
 ];
 const EXPORT_BATCH = 500;
 const exportIssues = async (req, res, next) => {
@@ -338,19 +292,7 @@ const exportIssues = async (req, res, next) => {
         limit: EXPORT_BATCH,
       });
       if (!issues.length) break;
-      const resolved = await IssueUpdate.findAll({
-        where: { issue_id: issues.map((issue) => issue.id), to_status: 'Resolved' },
-        attributes: ['issue_id', [fn('MAX', col('created_at')), 'at']],
-        group: ['issue_id'],
-        raw: true,
-      });
-      const resolvedAt = new Map(resolved.map((row) => [row.issue_id, new Date(row.at).toISOString()]));
-      const text = issues
-        .map((issue) => {
-          issue.resolved_at = issue.status === 'Resolved' ? resolvedAt.get(issue.id) : null;
-          return toCsvRow(CSV_COLUMNS.map(([, value]) => value(issue)));
-        })
-        .join('');
+      const text = issues.map((issue) => toCsvRow(CSV_COLUMNS.map(([, value]) => value(issue)))).join('');
       // Wait for a slow connection instead of piling the file up in memory.
       if (!res.write(text)) await new Promise((resolve) => { res.once('drain', resolve); res.once('close', resolve); });
       if (res.destroyed || issues.length < EXPORT_BATCH) break;
@@ -452,7 +394,7 @@ const getStats = async (req, res, next) => {
 
     const [
       byStatusRaw, byCategoryRaw, byPriorityRaw, total, needsReview, reportedLast7, resolvedLast7, overdue, avgRows,
-      mine, unassigned, workload, series, rangeCategoryRows, rangeAvgRows,
+      mine, unassigned, workload, series, rangeCategoryRows, rangeAvgRows, repairStats,
     ] = await Promise.all([
       countBy('status'),
       countBy('category'),
@@ -513,6 +455,7 @@ const getStats = async (req, res, next) => {
           WHERE ${inRange('u.resolved_at')}`,
         { type: QueryTypes.SELECT, replacements }
       ),
+      repairs.repairStats({ inRange, replacements }),
     ]);
 
     const hoursOf = (rows) => {
@@ -553,6 +496,7 @@ const getStats = async (req, res, next) => {
         byCategory: Object.fromEntries(CATEGORY_IDS.map((id) => [id, rangeByCategoryRaw[id] || 0])),
         daily,
       },
+      repairs: repairStats,
     });
   } catch (error) {
     return next(error);
@@ -631,6 +575,26 @@ const updateIssue = withUpload(async (req, res, next) => {
       }
       triage.due_date = due;
     }
+    // Who has to act if the repair fails, and until when a contractor is liable.
+    if (body.responsible_type !== undefined) {
+      const type = body.responsible_type || null;
+      if (type && !repairs.RESPONSIBLE_TYPES.includes(type)) {
+        return res.status(400).json({ message: `Responsible must be one of: ${repairs.RESPONSIBLE_TYPES.join(', ')}` });
+      }
+      triage.responsible_type = type;
+    }
+    if (body.responsible_name !== undefined) {
+      const name = String(body.responsible_name || '').trim().replace(/\s+/g, ' ');
+      if (name.length > 120) return res.status(400).json({ message: 'The name must be 120 characters or fewer' });
+      triage.responsible_name = name || null;
+    }
+    if (body.liable_until !== undefined) {
+      const until = body.liable_until ? String(body.liable_until) : null;
+      if (until && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || Number.isNaN(Date.parse(until)))) {
+        return res.status(400).json({ message: 'Liable until must be a date (YYYY-MM-DD)' });
+      }
+      triage.liable_until = until;
+    }
 
     // Evidence review: false records that this person has checked it, true puts
     // the report (back) in the review queue. Form fields arrive as strings.
@@ -686,17 +650,28 @@ const updateIssue = withUpload(async (req, res, next) => {
       return res.status(400).json({ message: 'No updates provided' });
     }
 
-    const previousStatus = issue.status;
-
-    // Record what citizens should see in the timeline. Replaced photos are kept
-    // because earlier timeline entries still show them.
-    const statusChanged = updates.status !== undefined && updates.status !== previousStatus;
-    const triageBefore = Object.fromEntries(Object.keys(triage).map((field) => [field, issue[field]]));
     // Together, so neither the timeline, the people following the issue nor the
     // audit log can miss a change.
     await sequelize.transaction(async (transaction) => {
+      // Two people may save at once: compare with what is stored by now.
+      await issue.reload({ transaction, lock: transaction.LOCK.UPDATE });
+      const previousStatus = issue.status;
+      // Record what citizens should see in the timeline. Replaced photos are kept
+      // because earlier timeline entries still show them.
+      const statusChanged = updates.status !== undefined && updates.status !== previousStatus;
+      const triageBefore = Object.fromEntries(Object.keys(triage).map((field) => [field, issue[field]]));
+      if (statusChanged && updates.status === 'Resolved') updates.resolved_at = new Date();
+      if (statusChanged && previousStatus === 'Resolved') {
+        // The photo showed a repair that is no longer valid. It stays in the timeline.
+        Object.assign(updates, { resolved_at: null, resolved_photo_url: null });
+      }
       if (Object.keys(updates).length) {
         await issue.update(updates, { transaction });
+      }
+      if (statusChanged && issue.status === 'Resolved') await repairs.startWatching(issue, { transaction });
+      else if (statusChanged && previousStatus === 'Resolved') await repairs.stopWatching(issue, { transaction });
+      else if (['responsible_type', 'responsible_name', 'liable_until'].some((field) => field in triage)) {
+        await repairs.planLiabilityCheck(issue, { transaction });
       }
       if (statusChanged || note || addedPhoto) {
         await IssueUpdate.create(
@@ -741,7 +716,7 @@ const recordTriage = async (issue, { before, after, actorId, transaction }) => {
     });
   }
   const changes = {};
-  for (const field of ['priority', 'assigned_to', 'due_date']) {
+  for (const field of ['priority', 'assigned_to', 'due_date', 'responsible_type', 'responsible_name', 'liable_until']) {
     if (after[field] !== undefined && after[field] !== before[field]) changes[field] = { from: before[field], to: after[field] };
   }
   if (Object.keys(changes).length) {
@@ -766,6 +741,9 @@ const deleteIssue = async (req, res, next) => {
     const timelinePhotos = (await IssueUpdate.findAll({ where: { issue_id: id }, attributes: ['photo_url'], raw: true }))
       .map((update) => update.photo_url)
       .filter(Boolean);
+    const visitPhotos = (await RepairCheck.findAll({ where: { issue_id: id }, attributes: ['photo_url'], raw: true }))
+      .map((visit) => visit.photo_url)
+      .filter(Boolean);
     await sequelize.transaction(async (transaction) => {
       await IssueUpdate.destroy({ where: { issue_id: id }, transaction });
       await issue.destroy({ transaction });
@@ -777,7 +755,7 @@ const deleteIssue = async (req, res, next) => {
       });
     });
     // The issue's photos are no longer reachable from anywhere; free the space.
-    await deletePhotos(issue.photo_url, issue.resolved_photo_url, ...timelinePhotos).catch((error) =>
+    await deletePhotos(issue.photo_url, issue.resolved_photo_url, ...timelinePhotos, ...visitPhotos).catch((error) =>
       console.warn('Could not remove photos of deleted issue:', error.message)
     );
 

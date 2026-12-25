@@ -8,6 +8,8 @@ const { OtpCode } = require('./OtpCode');
 const { IssueSupport } = require('./IssueSupport');
 const { Notification } = require('./Notification');
 const { AuditEntry } = require('./AuditEntry');
+const { RepairCheck } = require('./RepairCheck');
+const { RepairAnswer } = require('./RepairAnswer');
 
 // Who reported an issue.
 Issue.belongsTo(User, { as: 'reporter', foreignKey: 'user_id', onDelete: 'SET NULL' });
@@ -31,6 +33,13 @@ IssueSupport.belongsTo(User, { foreignKey: 'user_id', onDelete: 'CASCADE' });
 Notification.belongsTo(User, { foreignKey: 'user_id', onDelete: 'CASCADE' });
 Notification.belongsTo(Issue, { as: 'issue', foreignKey: 'issue_id', onDelete: 'CASCADE' });
 
+// Visits to finished repairs, and what residents say about them.
+Issue.hasMany(RepairCheck, { as: 'repair_checks', foreignKey: 'issue_id', onDelete: 'CASCADE' });
+RepairCheck.belongsTo(Issue, { as: 'issue', foreignKey: 'issue_id', onDelete: 'CASCADE' });
+RepairCheck.belongsTo(User, { as: 'checker', foreignKey: 'checked_by', onDelete: 'SET NULL' });
+RepairAnswer.belongsTo(Issue, { as: 'issue', foreignKey: 'issue_id', onDelete: 'CASCADE' });
+RepairAnswer.belongsTo(User, { foreignKey: 'user_id', onDelete: 'CASCADE' });
+
 AuditEntry.belongsTo(User, { as: 'actor', foreignKey: 'actor_id', onDelete: 'SET NULL' });
 
 // Signed-in devices; removed with the account.
@@ -48,6 +57,8 @@ module.exports = {
   IssueSupport,
   Notification,
   AuditEntry,
+  RepairCheck,
+  RepairAnswer,
   roles,
   statuses,
   PRIORITIES,

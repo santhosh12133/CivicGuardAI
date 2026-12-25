@@ -171,8 +171,10 @@ test('nearby: unresolved reports within the radius, nearest first, without priva
 const parseCsv = (text) => text.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
 
 test('staff export the filtered list; the public and citizens cannot', async () => {
-  const fixed = await add({ title: 'Fixed "quickly", see note', status: 'Resolved', description: '=1+1' });
-  await IssueUpdate.create({ issue_id: fixed.id, to_status: 'Resolved', created_at: new Date('2026-02-03T04:05:06Z') });
+  await add({
+    title: 'Fixed "quickly", see note', status: 'Resolved', description: '=1+1', resolved_at: new Date('2026-02-03T04:05:06Z'),
+    responsible_type: 'contractor', responsible_name: 'Roadworks & Sons', liable_until: '2027-02-03',
+  });
   await add({ title: 'ರಸ್ತೆ ಗುಂಡಿ', assigned_to: staff.user.id });
   await add({ title: 'Garbage', category: 'garbage' });
 
@@ -186,7 +188,7 @@ test('staff export the filtered list; the public and citizens cannot', async () 
   assert.match(lines[1], /ರಸ್ತೆ ಗುಂಡಿ/);
   assert.match(lines[1], new RegExp(staff.user.name));
   assert.match(lines[2], /"Fixed ""quickly"", see note",'=1\+1,Pothole,Resolved/);
-  assert.match(lines[2], /2026-02-03T04:05:06.000Z$/);
+  assert.match(lines[2], /2026-02-03T04:05:06.000Z,Roadworks & Sons,2027-02-03$/);
   assert.ok(!res.body.includes(citizen.email) && !res.body.includes(citizen.user.name), 'no reporter in the file');
 
   assert.equal((await get('', citizen, '/export.csv')).status, 403);

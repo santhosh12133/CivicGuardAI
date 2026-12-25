@@ -3,7 +3,7 @@ const { IssueSupport, Notification } = require('../models');
 const STATUS_TEXT = {
   Open: { title: 'Reopened', body: 'The city team has opened this report again.' },
   'In Progress': { title: 'Work has started', body: 'The city team is working on it.' },
-  Resolved: { title: 'Fixed', body: 'The city team marked this report as resolved.' },
+  Resolved: { title: 'Fixed', body: 'The city team marked this report as resolved. Is it really fixed? Open it to tell us.' },
 };
 
 /**
@@ -55,4 +55,19 @@ const notifyAssignee = async (issue, { actorId, assigneeId, transaction }) => {
   );
 };
 
-module.exports = { notifyFollowers, notifyAssignee };
+/** Tells the staff member who handles an issue that a resident says it is not fixed. */
+const notifyNotFixed = async (issue, { actorId, transaction }) => {
+  if (!issue.assigned_to || issue.assigned_to === actorId) return;
+  await Notification.create(
+    {
+      user_id: issue.assigned_to,
+      issue_id: issue.id,
+      type: 'update',
+      title: `Not fixed, says a resident: ${issue.title}`.slice(0, 255),
+      body: 'A visit is waiting under Repair checks.',
+    },
+    { transaction }
+  );
+};
+
+module.exports = { notifyFollowers, notifyAssignee, notifyNotFixed };

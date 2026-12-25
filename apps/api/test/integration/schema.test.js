@@ -54,6 +54,32 @@ test('syncSchema adds the new columns and tables to an older database', async ()
   assert.deepEqual(rows, [{ title: 'Old report', category: 'other', user_id: null }]);
 });
 
+test('issues resolved or reopened by a version without resolved_at are put right at the next start', async () => {
+  const insert = (id, status, resolvedAt) =>
+    sequelize.query(
+      `INSERT INTO issues (id, title, description, latitude, longitude, status, resolved_at, created_at)
+       VALUES (:id, 'x', 'x', 12.9, 77.5, :status, :resolvedAt, '2026-01-01')`,
+      { replacements: { id, status, resolvedAt } }
+    );
+  const id = (n) => `22222222-2222-4222-8222-22222222222${n}`;
+  await insert(id(1), 'Resolved', null); // resolved twice, says the timeline
+  await insert(id(2), 'Resolved', null); // no timeline
+  await insert(id(3), 'Open', '2026-03-03'); // reopened
+  await insert(id(4), 'Resolved', '2026-04-04'); // already right
+  for (const at of ['2026-02-02', '2026-02-20']) {
+    await sequelize.query(`INSERT INTO issue_updates (id, issue_id, to_status, created_at) VALUES (gen_random_uuid(), :issue, 'Resolved', :at)`, {
+      replacements: { issue: id(1), at },
+    });
+  }
+  await syncSchema();
+  await syncSchema();
+  const [rows] = await sequelize.query(
+    `SELECT to_char(resolved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day FROM issues WHERE id::text LIKE '2222%' ORDER BY id`
+  );
+  assert.deepEqual(rows.map((row) => row.day), ['2026-02-20', '2026-01-01', null, '2026-04-04']);
+  await sequelize.query(`DELETE FROM issue_updates; DELETE FROM issues WHERE id::text LIKE '2222%'`);
+});
+
 test('a report flagged before reasons were recorded stays in the review queue', async () => {
   const [rows] = await sequelize.query('SELECT needs_review, review_reasons, evidence, reviewed_by, reviewed_at FROM issues');
   assert.deepEqual(rows, [{ needs_review: true, review_reasons: [], evidence: null, reviewed_by: null, reviewed_at: null }]);

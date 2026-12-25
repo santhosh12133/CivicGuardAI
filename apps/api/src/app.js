@@ -6,6 +6,7 @@ const issueRoutes = require('./routes/issueRoutes');
 const accountRoutes = require('./routes/accountRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const auditRoutes = require('./routes/auditRoutes');
+const repairRoutes = require('./routes/repairRoutes');
 const errorHandler = require('./middleware/errorHandler');
 const requestContext = require('./middleware/requestContext');
 const { createRateLimiter } = require('./middleware/rateLimiter');
@@ -107,6 +108,7 @@ const createApp = () => {
   app.use('/api/issues', issueRoutes);
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/audit', auditRoutes);
+  app.use('/api/repair-checks', repairRoutes);
   app.use((req, res) => res.status(404).json({ message: 'Not found' }));
   app.use(errorHandler);
 

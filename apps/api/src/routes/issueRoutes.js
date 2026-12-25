@@ -18,6 +18,7 @@ const {
   updateIssue,
   deleteIssue,
 } = require('../controllers/issueController');
+const { planVisit, answerRepair, getNotice, recordNotice } = require('../controllers/repairController');
 const {
   requireAuth,
   identifyUser,
@@ -127,7 +128,7 @@ const updateIssueValidation = [
     .isString()
     .isLength({ max: 1000 })
     .withMessage('Note must be 1000 characters or fewer'),
-  // priority, assigned_to and due_date are validated in the controller (they accept '' / null to clear).
+  // priority, assigned_to, due_date and the responsible party are validated in the controller (they accept '' / null to clear).
 ];
 
 router.post(
@@ -149,6 +150,33 @@ router.get('/stats', requireAuth, authorizeRoles('staff', 'admin'), getStats);
 router.get('/:id', identifyUser, issueIdValidation, getIssueById);
 router.post('/:id/support', requireAuth, issueIdValidation, addSupport);
 router.delete('/:id/support', requireAuth, issueIdValidation, removeSupport);
+router.post(
+  '/:id/repair-answer',
+  requireAuth,
+  issueIdValidation,
+  body('fixed').isBoolean({ strict: true }).withMessage('fixed must be true or false'),
+  answerRepair
+);
+router.post(
+  '/:id/repair-checks',
+  requireAuth,
+  authorizeRoles('staff', 'admin'),
+  issueIdValidation,
+  body('due_on').isDate({ format: 'YYYY-MM-DD', strictMode: true }).withMessage('due_on must be a date (YYYY-MM-DD)'),
+  body('reason').optional({ nullable: true }).isString().isLength({ max: 200 }).withMessage('Reason must be 200 characters or fewer'),
+  planVisit
+);
+router.get('/:id/notice', requireAuth, authorizeRoles('staff', 'admin'), issueIdValidation, getNotice);
+router.post(
+  '/:id/notice',
+  requireAuth,
+  authorizeRoles('staff', 'admin'),
+  issueIdValidation,
+  body('kind').isIn(['contractor', 'agency', 'city']).withMessage('Unknown kind of notice'),
+  body('to').isString().trim().isLength({ min: 1, max: 120 }).withMessage('Say who it was sent to (up to 120 characters)'),
+  body('text').isString().trim().isLength({ min: 1, max: 5000 }).withMessage('The notice must have 1 to 5000 characters'),
+  recordNotice
+);
 router.put(
   '/:id',
   requireAuth,

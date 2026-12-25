@@ -138,6 +138,26 @@ const Issue = sequelize.define(
       type: DataTypes.DATEONLY,
       allowNull: true,
     },
+    // When it was last resolved. Null while it is not.
+    resolved_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    // Who has to act if the repair fails (services/repairs.js): a contractor,
+    // another agency or the city itself, and until when a contractor is liable
+    // for defects. Staff only.
+    responsible_type: {
+      type: DataTypes.STRING(12),
+      allowNull: true,
+    },
+    responsible_name: {
+      type: DataTypes.STRING(120),
+      allowNull: true,
+    },
+    liable_until: {
+      type: DataTypes.DATEONLY,
+      allowNull: true,
+    },
   },
   {
     tableName: 'issues',

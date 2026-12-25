@@ -9,6 +9,9 @@ const ACTIONS = {
   ISSUE_REVIEWED: 'issue.reviewed',
   ISSUE_DELETED: 'issue.deleted',
   ISSUES_EXPORTED: 'issues.exported',
+  REPAIR_CHECKED: 'repair.checked',
+  REPAIR_CHECK_PLANNED: 'repair.check_planned',
+  NOTICE_SENT: 'notice.sent',
 };
 
 /**

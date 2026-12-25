@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const { Op, literal } = require('sequelize');
 const {
-  Issue, IssueSupport, IssueUpdate, Notification, OtpCode, Session, User, sequelize,
+  Issue, IssueSupport, IssueUpdate, Notification, OtpCode, RepairAnswer, Session, User, sequelize,
 } = require('../models');
 const otp = require('../services/otp');
 const audit = require('../services/audit');
@@ -11,12 +11,13 @@ const { deletePhotos } = require('../utils/photoStore');
 
 const buildExport = async (user) => {
   const own = { user_id: user.id };
-  const [reports, supports, notifications, sessions, notes] = await Promise.all([
+  const [reports, supports, notifications, sessions, notes, answers] = await Promise.all([
     Issue.findAll({ where: own, order: [['created_at', 'ASC']] }),
     IssueSupport.findAll({ where: own, include: [{ model: Issue, attributes: ['title'] }] }),
     Notification.findAll({ where: own, order: [['created_at', 'ASC']] }),
     Session.findAll({ where: own, order: [['created_at', 'ASC']] }),
     IssueUpdate.findAll({ where: { ...own, note: { [Op.ne]: null } }, order: [['created_at', 'ASC']] }),
+    RepairAnswer.findAll({ where: own, include: [{ model: Issue, as: 'issue', attributes: ['title'] }] }),
   ]);
   return {
     exported_at: new Date().toISOString(),
@@ -42,6 +43,7 @@ const buildExport = async (user) => {
       reported_at: issue.created_at,
     })),
     supported_reports: supports.map((row) => ({ id: row.issue_id, title: row.Issue?.title, supported_at: row.created_at })),
+    repair_answers: answers.map((row) => ({ report_id: row.issue_id, title: row.issue?.title, fixed: row.fixed, answered_at: row.updated_at })),
     notes_written: notes.map((row) => ({ report_id: row.issue_id, note: row.note, written_at: row.created_at })),
     notifications: notifications.map((row) => ({ title: row.title, body: row.body, sent_at: row.created_at, read_at: row.read_at })),
     sign_ins: sessions.map((row) => ({

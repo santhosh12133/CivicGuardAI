@@ -1,10 +1,12 @@
 const { User, IssueUpdate } = require('../models');
+const { responsibleFor } = require('../services/repairs');
 
 const STAFF_ROLES = ['staff', 'admin'];
 // Triage and evidence details are internal: citizens and the public don't see them.
 const STAFF_ONLY_FIELDS = [
   'priority', 'assigned_to', 'assignee', 'due_date', 'reporter', 'user_id',
   'review_reasons', 'evidence', 'reviewed_by', 'reviewed_at', 'reviewer',
+  'responsible_type', 'responsible_name', 'liable_until',
 ];
 const isStaff = (viewer) => Boolean(viewer && STAFF_ROLES.includes(viewer.role));
 
@@ -84,6 +86,7 @@ const serializeIssue = (issue, viewer, supportedIds) => {
       : null;
     result.assignee = json.assignee ? { id: json.assignee.id, name: json.assignee.name } : null;
     result.is_overdue = isOverdue(json);
+    result.responsible = responsibleFor(json);
   } else {
     for (const field of STAFF_ONLY_FIELDS) delete result[field];
   }
