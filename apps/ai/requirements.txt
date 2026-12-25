@@ -1,0 +1,7 @@
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+scipy==1.18.1
+lightgbm==4.7.0
+fastapi==0.168.5
+uvicorn==0.58.0
+python-multipart==0.0.37
