@@ -43,6 +43,8 @@ const IssueUpdate = sequelize.define(
     createdAt: 'created_at',
     updatedAt: false,
     underscored: true,
+    // PostgreSQL does not index foreign keys; every issue page reads its timeline.
+    indexes: [{ fields: ['issue_id'] }],
   }
 );
 

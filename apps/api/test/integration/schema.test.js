@@ -27,8 +27,8 @@ before(async () => {
       status "enum_issues_status" NOT NULL DEFAULT 'Open',
       created_at TIMESTAMPTZ NOT NULL
     );
-    INSERT INTO issues (id, title, description, latitude, longitude, created_at)
-    VALUES ('11111111-1111-4111-8111-111111111111', 'Old report', 'From before categories', 12.9, 77.5, NOW());
+    INSERT INTO issues (id, title, description, latitude, longitude, needs_review, created_at)
+    VALUES ('11111111-1111-4111-8111-111111111111', 'Old report', 'From before categories', 12.9, 77.5, true, NOW());
   `);
 });
 
@@ -52,6 +52,16 @@ test('syncSchema adds the new columns and tables to an older database', async ()
 
   const [rows] = await sequelize.query('SELECT title, category, user_id FROM issues');
   assert.deepEqual(rows, [{ title: 'Old report', category: 'other', user_id: null }]);
+});
+
+test('a report flagged before reasons were recorded stays in the review queue', async () => {
+  const [rows] = await sequelize.query('SELECT needs_review, review_reasons, evidence, reviewed_by, reviewed_at FROM issues');
+  assert.deepEqual(rows, [{ needs_review: true, review_reasons: [], evidence: null, reviewed_by: null, reviewed_at: null }]);
+});
+
+test('timelines are looked up through an index', async () => {
+  const indexes = await sequelize.getQueryInterface().showIndex('issue_updates');
+  assert.ok(indexes.some((index) => index.fields.length === 1 && index.fields[0].attribute === 'issue_id'));
 });
 
 test('syncSchema is a no-op on an up-to-date database', async () => {

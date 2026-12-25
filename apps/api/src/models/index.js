@@ -13,6 +13,9 @@ User.hasMany(Issue, { as: 'issues', foreignKey: 'user_id', onDelete: 'SET NULL' 
 // The staff member or admin an issue is assigned to.
 Issue.belongsTo(User, { as: 'assignee', foreignKey: 'assigned_to', onDelete: 'SET NULL' });
 
+// The staff member or admin who checked an issue's evidence.
+Issue.belongsTo(User, { as: 'reviewer', foreignKey: 'reviewed_by', onDelete: 'SET NULL' });
+
 // An issue's timeline; removed together with the issue.
 Issue.hasMany(IssueUpdate, { as: 'updates', foreignKey: 'issue_id', onDelete: 'CASCADE' });
 IssueUpdate.belongsTo(Issue, { foreignKey: 'issue_id', onDelete: 'CASCADE' });

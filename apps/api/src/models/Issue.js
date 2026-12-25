@@ -55,11 +55,34 @@ const Issue = sequelize.define(
       type: DataTypes.STRING(255),
       allowNull: true,
     },
-    // Flag to mark issues that require manual review (e.g. when EXIF GPS is missing)
+    // Whether staff still need to check the evidence (see services/evidence.js).
     needs_review: {
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: false,
+    },
+    // Why it was flagged: ids from REVIEW_REASONS. Kept after the review.
+    // Empty on reports flagged before reasons were recorded. Staff only.
+    review_reasons: {
+      type: DataTypes.ARRAY(DataTypes.STRING),
+      allowNull: false,
+      defaultValue: [],
+    },
+    // What the photo's metadata showed when it was checked. The metadata itself
+    // is removed from the stored photo. Null for reports without an uploaded
+    // photo, or made before this was recorded. Staff only.
+    evidence: {
+      type: DataTypes.JSONB,
+      allowNull: true,
+    },
+    // The staff member who last checked the evidence, and when. Staff only.
+    reviewed_by: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
+    reviewed_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
     },
     // What kind of problem it is (see constants/categories.js). A string rather
     // than an ENUM so new categories need no database migration.

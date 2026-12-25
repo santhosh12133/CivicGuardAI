@@ -22,6 +22,7 @@ const exifDate = (date) => date.toISOString().slice(0, 19).replace('T', ' ').rep
  * @param {boolean} [opts.bare] - return the fixture with no EXIF at all
  * @param {boolean} [opts.zone] - write a UTC offset for the date (false = timezone unknown)
  * @param {string} [opts.dateTag] - 'DateTimeOriginal' or 'CreateDate'
+ * @param {string[]} [opts.rawArgs] - more ExifTool arguments, e.g. '-OwnerName=Asha'
  */
 const makePhoto = async ({
   fixture = 'pothole.jpg',
@@ -31,6 +32,7 @@ const makePhoto = async ({
   bare = false,
   zone = true,
   dateTag = 'DateTimeOriginal',
+  rawArgs = [],
 } = {}) => {
   const source = path.join(FIXTURES, fixture);
   if (bare) return fs.readFile(source);
@@ -47,16 +49,18 @@ const makePhoto = async ({
       tags[dateTag === 'CreateDate' ? 'OffsetTimeDigitized' : 'OffsetTimeOriginal'] = '+00:00';
     }
   }
-  if (gps) {
-    Object.assign(tags, {
-      GPSLatitude: Math.abs(gps.lat),
-      GPSLatitudeRef: gps.lat >= 0 ? 'N' : 'S',
-      GPSLongitude: Math.abs(gps.lon),
-      GPSLongitudeRef: gps.lon >= 0 ? 'E' : 'W',
-    });
-  }
+  // Written as raw ExifTool arguments, so the photo holds exactly what a phone
+  // stores: an unsigned value and a separate N/S/E/W reference.
+  const gpsArgs = gps
+    ? [
+        `-GPSLatitude=${Math.abs(gps.lat)}`,
+        `-GPSLatitudeRef=${gps.lat >= 0 ? 'N' : 'S'}`,
+        `-GPSLongitude=${Math.abs(gps.lon)}`,
+        `-GPSLongitudeRef=${gps.lon >= 0 ? 'E' : 'W'}`,
+      ]
+    : [];
 
-  await exiftool.write(target, tags, ['-overwrite_original']);
+  await exiftool.write(target, tags, { writeArgs: [...gpsArgs, ...rawArgs, '-overwrite_original'] });
   const bytes = await fs.readFile(target);
   await fs.rm(target, { force: true });
   return bytes;

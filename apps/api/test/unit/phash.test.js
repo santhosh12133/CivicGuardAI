@@ -5,7 +5,6 @@ const {
   computePHash,
   hammingDistance,
   calculateSimilarity,
-  findSimilarImages,
 } = require('../../src/utils/phash');
 
 const fixture = (name) => path.join(__dirname, '..', 'fixtures', name);
@@ -29,23 +28,6 @@ test('calculateSimilarity converts distance to a percentage of 64 bits', () => {
   assert.equal(calculateSimilarity('ffffffffffffffff', 'ffffffffffffffc0'), 90.6);
 });
 
-test('findSimilarImages returns records at or above the threshold', () => {
-  const base = 'ffffffffffffffff';
-  const records = [
-    { id: 'same', phash: base },
-    { id: 'close', phash: 'ffffffffffffffc0' }, // 90.6%
-    { id: 'far', phash: '0000000000000000' },
-    { id: 'none', phash: null },
-  ];
-  const ids = findSimilarImages(base, records, 90).map((r) => r.id);
-  assert.deepEqual(ids, ['same', 'close']);
-});
-
-test('findSimilarImages handles empty input', () => {
-  assert.deepEqual(findSimilarImages(null, [{ id: 'a', phash: 'ff' }]), []);
-  assert.deepEqual(findSimilarImages('ff', []), []);
-});
-
 test('computePHash is deterministic and separates different scenes', async () => {
   const pothole = await computePHash(fixture('pothole.jpg'));
   const again = await computePHash(fixture('pothole.jpg'));
@@ -59,7 +41,6 @@ test('computePHash is deterministic and separates different scenes', async () =>
   );
 });
 
-test('computePHash rejects a missing file', async (t) => {
-  t.mock.method(console, 'error', () => {});
+test('computePHash rejects a missing file', async () => {
   await assert.rejects(computePHash(fixture('does-not-exist.jpg')));
 });

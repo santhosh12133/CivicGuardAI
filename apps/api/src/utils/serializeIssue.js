@@ -1,13 +1,17 @@
 const { User, IssueUpdate } = require('../models');
 
 const STAFF_ROLES = ['staff', 'admin'];
-// Triage fields are internal: citizens and the public don't see them.
-const STAFF_ONLY_FIELDS = ['priority', 'assigned_to', 'assignee', 'due_date', 'reporter', 'user_id'];
+// Triage and evidence details are internal: citizens and the public don't see them.
+const STAFF_ONLY_FIELDS = [
+  'priority', 'assigned_to', 'assignee', 'due_date', 'reporter', 'user_id',
+  'review_reasons', 'evidence', 'reviewed_by', 'reviewed_at', 'reviewer',
+];
 const isStaff = (viewer) => Boolean(viewer && STAFF_ROLES.includes(viewer.role));
 
 // Associations to load when an issue is returned with its details.
 const reporterInclude = { model: User, as: 'reporter', attributes: ['id', 'name', 'email'] };
 const assigneeInclude = { model: User, as: 'assignee', attributes: ['id', 'name', 'role'] };
+const reviewerInclude = { model: User, as: 'reviewer', attributes: ['id', 'name'] };
 // What staff and admins see in lists: who reported it and who is handling it.
 const staffListIncludes = [reporterInclude, assigneeInclude];
 const updatesInclude = {
@@ -15,7 +19,7 @@ const updatesInclude = {
   as: 'updates',
   include: [{ model: User, as: 'author', attributes: ['id', 'name', 'role'] }],
 };
-const detailIncludes = [reporterInclude, assigneeInclude, updatesInclude];
+const detailIncludes = [reporterInclude, assigneeInclude, reviewerInclude, updatesInclude];
 const detailOrder = [[{ model: IssueUpdate, as: 'updates' }, 'created_at', 'ASC']];
 
 const serializeUpdate = (update, viewer) => {
