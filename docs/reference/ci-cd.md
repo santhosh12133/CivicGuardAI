@@ -4,7 +4,7 @@ All automation runs on GitHub Actions. Workflows are in [`.github/workflows/`](.
 
 | Workflow | File | Runs on | Purpose |
 |---|---|---|---|
-| CivicFix CI | `ci.yml` | Every push to `main` and pull request | Tests, builds and lints every part |
+| CivicFix CI | `ci.yml` | Every push to `main` and pull request; manually | Tests, builds and lints every part |
 | End-to-end | `e2e.yml` | Every pull request; manually | Real browser and Android emulator tests |
 | Server deploy | `server-deploy.yml` | Push to `main` and pull requests touching `apps/api/`, `apps/admin/`, `apps/ai/` or `deploy/`; manually | Installs CivicFix as on an own server, on x86_64 and arm64, and tries it. Deploys nothing |
 | Deploy to AWS | `deploy-aws.yml` | Push to `main` touching `apps/api/`, `apps/admin/`, `infra/aws/`; manually | Deploys database, API and admin portal; optionally the APK |
