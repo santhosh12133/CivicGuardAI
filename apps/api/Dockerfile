@@ -4,6 +4,10 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV PORT=5000
+# Photos are processed on several threads. glibc gives each its own memory pool
+# and rarely hands them back; two pools halve the peak (493 MB -> 294 MB in a
+# container limited to 512 MB) at the same speed.
+ENV MALLOC_ARENA_MAX=2
 
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force

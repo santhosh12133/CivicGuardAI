@@ -108,6 +108,41 @@ test('requests are logged with an id, and without personal data', async (t) => {
   assert.doesNotMatch(log, /private-words|someone@example|hunter2|with spaces|127\.0\.0\.1|\/health/);
 });
 
+test('one account can send only so many reports an hour; others are not affected', async (t) => {
+  const server = await startServer(t, { REPORTS_PER_HOUR: '2' });
+  const signUp = async (name) => {
+    const res = await fetch(`${server.url}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email: `${name}@example.com`, password: 'limit-password' }),
+    });
+    assert.equal(res.status, 201);
+    return (await res.json()).token;
+  };
+  const report = (token) =>
+    fetch(`${server.url}/api/issues`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ title: 'Pothole', description: 'Deep', latitude: 12.97, longitude: 77.59 }),
+    });
+  const [busy, other] = [await signUp('busy'), await signUp('other')];
+
+  assert.equal((await report(busy)).status, 201);
+  assert.equal((await report(busy)).status, 201);
+  const refused = await report(busy);
+  assert.equal(refused.status, 429);
+  const wait = Number(refused.headers.get('retry-after'));
+  assert.ok(wait > 3500 && wait <= 3600, `asked to wait ${wait} s`);
+  assert.match((await refused.json()).message, /a lot of reports/);
+
+  // Same address, different account.
+  assert.equal((await report(other)).status, 201);
+  // Only sending is limited.
+  assert.equal((await fetch(`${server.url}/api/issues?mine=true`, { headers: { Authorization: `Bearer ${busy}` } })).status, 200);
+  await IssueUpdate.destroy({ where: {} });
+  await Issue.destroy({ where: {} });
+});
+
 test('refuses to start with a weak secret', async () => {
   const child = spawn(process.execPath, ['server.js'], { cwd: API_DIR, env: { ...process.env, JWT_SECRET: 'short' } });
   let log = '';

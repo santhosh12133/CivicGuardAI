@@ -54,6 +54,8 @@ services:
       GEOCODING_ENABLED: ${GEOCODING_ENABLED:-true}
       RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-300}
       AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-30}
+      REPORTS_PER_HOUR: ${REPORTS_PER_HOUR:-20}
+      LOG_REQUESTS: ${LOG_REQUESTS:-true}
       # Optional sign-in methods (off unless set; see docs/reference/configuration.md)
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
