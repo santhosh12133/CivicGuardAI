@@ -221,6 +221,27 @@ test('damage found on a visit opens an issue with the photo and who is responsib
   assert.deepEqual(ok(await call('GET', `/api/issues/${detail.issue_id}/notice`, staff)).to, 'Example Constructions');
 });
 
+test("the letter after a visit says what happened, and takes the liability from the contractor's file", async () => {
+  await read('works', `Job Code,Contractor,Completed on,Liable until\nJ-1,Example Constructions,${inDays(-300)},${inDays(200)}\nJ-2,Other Builders,${inDays(-300)},${inDays(200)}\n`);
+  await read('complaints', HEAD
+    + line('1', { contractor: 'example constructions', job: 'J-1' }) // the same company, no date in this file
+    + line('2', { contractor: 'Example Constructions', job: 'J-2' }) // somebody else's job
+    + line('3', { job: 'J-1' }));
+  const letterFor = async (ref) => {
+    const { issue_id: issueId } = ok(await visit((await recordOf(ref)).id, { result: 'damage' }), 201);
+    const issue = await Issue.findByPk(issueId);
+    return { issue, letter: ok(await call('GET', `/api/issues/${issueId}/notice`, staff)), kannada: ok(await call('GET', `/api/issues/${issueId}/notice?lang=kn`, staff)) };
+  };
+  const one = await letterFor('1');
+  assert.deepEqual([one.issue.responsible_name, one.issue.liable_until], ['example constructions', inDays(200)]);
+  assert.match(one.letter.body, /Complaint 1 was closed on .*When the place was visited on .*the damage was there\. According to our record you are liable/);
+  assert.doesNotMatch(one.letter.body, /reported by a resident|Pothole\. Pothole|\[Add/);
+  assert.match(one.letter.body, /Photo of the visit: http/);
+  assert.match(one.kannada.body, /ದೂರು ಸಂಖ್ಯೆ 1/);
+  assert.equal((await letterFor('2')).issue.liable_until, null);
+  assert.deepEqual([(await letterFor('3')).issue].map((issue) => [issue.responsible_name, issue.liable_until]), [['Example Constructions', inDays(200)]]);
+});
+
 test('no damage closes the case; without any position damage can not be recorded', async () => {
   await read('complaints', HEAD + line('1', { note: 'closed' }) + line('2', { note: 'closed', lat: '', lon: '' }));
   const [one, two] = await Promise.all(['1', '2'].map(recordOf));
@@ -580,9 +601,21 @@ test('a complaint goes to another agency without a new complaint, and stays open
   ok(await visit(id, { result: 'damage' }), 201);
   assert.equal(await Issue.count(), 0);
 
-  // They send it back; then it is theirs after all, and they show the repair.
+  // They send it back. Somebody has to repair the damage that was seen: the city.
   const back = ok(await handover(id, 'return', { note: 'Not our pipe' }));
   assert.deepEqual([back.handed_over, back.handovers[0].outcome, back.handovers[0].reference], [null, 'returned', 'W-77']);
+  const left = await Issue.findByPk(back.issue_id);
+  assert.deepEqual([left.status, left.responsible_name, left.photo_url], ['Open', null, back.visits[0].photo_url]);
+  assert.equal((await handover(id, '', { agency: 'BWSSB' })).status, 409); // from now on the issue is passed on
+  await left.destroy();
+  await CityRecord.update({ issue_id: null }, { where: { id } });
+
+  // Sent back without any damage seen: on the list again. Then it is theirs after all, and they show the repair.
+  await SiteVisit.destroy({ where: { record_id: id } });
+  await CityRecord.update({ visited_at: null, visit_result: null }, { where: { id } });
+  ok(await handover(id, '', { agency: 'BWSSB' }), 201);
+  assert.equal(ok(await handover(id, 'return')).issue_id, null);
+  assert.equal((await list()).length, 2);
   ok(await handover(id, '', { agency: 'BWSSB' }), 201);
   assert.equal((await handover(id, 'confirm', { note: 'Done' })).status, 400); // no photo
   const done = ok(await handover(id, 'confirm', { note: 'Pipe replaced' }, { image: photo }));
@@ -607,6 +640,7 @@ test('photos stay as long as anything shows them, and go when nothing does', asy
   const seen = ok(await visit((await recordOf('1')).id, { result: 'damage' }), 201);
   const issue = await Issue.findByPk(seen.issue_id);
   assert.equal(issue.photo_url, seen.visits[0].photo_url);
+  assert.ok(issue.urgency > 0); // worked out at once, not tonight
   ok(await call('DELETE', `/api/issues/${issue.id}`, admin), 204);
   const shared = photoNameFromUrl(issue.photo_url);
   assert.ok(await findPhoto(shared)); // still the proof of the visit
@@ -661,4 +695,26 @@ test('how long it takes until a report is given to somebody', async () => {
   await make(50); // nobody yet
   const { repairs } = ok(await call('GET', '/api/issues/stats', staff));
   assert.deepEqual(repairs.assigned, { total: 3, medianHours: 10 });
+});
+
+test('a file sent by mistake can be taken back; what people have worked on stays', async () => {
+  const wrong = await read('complaints', HEAD + ['1', '2', '3', '4'].map((ref) => line(ref, { note: 'work will start soon' })).join(''));
+  await read('complaints', HEAD + line('9', { note: 'work will start soon' }));
+  ok(await visit((await recordOf('1')).id, { result: 'no_damage' }), 201);
+  ok(await call('POST', `/api/city/records/${(await recordOf('2')).id}/decision`, staff, { decision: 'rejected', reason: 'Seen myself' }));
+  ok(await handover((await recordOf('3')).id, '', { agency: 'BDA' }), 201);
+  const remove = (id, who = admin) => call('DELETE', `/api/city/imports/${id}`, who);
+  assert.equal((await remove(wrong.id, staff)).status, 403);
+  assert.equal((await remove('00000000-0000-4000-8000-000000000000')).status, 404);
+  assert.deepEqual(ok(await remove(wrong.id)), { removed: 1, kept: 3 });
+  assert.equal((await remove(wrong.id)).status, 409);
+  assert.deepEqual((await CityRecord.findAll({ order: [['ref', 'ASC']] })).map((row) => row.ref), ['1', '2', '3', '9']);
+  assert.equal(ok(await call('GET', `/api/city/imports/${wrong.id}`, staff)).status, 'removed');
+  assert.deepEqual((await AuditEntry.findOne({ where: { action: 'city.file_removed' } })).details, { kind: 'complaints', removed: 1, kept: 3 });
+
+  const places = await read('places', 'Name,Latitude,Longitude\nSchool,12.93,77.68\n', { query: '&place_kind=school' });
+  assert.deepEqual(ok(await remove(places.id)), { removed: 1, kept: 0 });
+  assert.equal(await Place.count(), 0);
+  const rain = await read('rain', `Date,Rain\n${inDays(-3)},20\n`);
+  assert.equal((await remove(rain.id)).status, 409);
 });

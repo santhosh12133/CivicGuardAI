@@ -8,15 +8,16 @@ const { withUpload } = require('../middleware/upload');
 const { PHOTO_NOT_PROCESSED, storeUpload } = require('../services/uploads');
 const { HEAVY_RAIN_MM, LOOK_BACK_DAYS, REASON_ORDER, newestDay } = require('../services/checkList');
 const { queueImport, rereadNotes } = require('../services/cityImports');
-const { READINGS, RulesError, parseRules, readNote } = require('../services/noteReader');
+const { READINGS, RulesError, marksOf, parseRules, readNote } = require('../services/noteReader');
 const { NOTE_RULES, noteRules, setSetting } = require('../services/settings');
 const { draftCase } = require('../services/drafts');
 const { planRainVisits, saveRain } = require('../services/rain');
 const { rankWards } = require('../services/wards');
 const { MIN_CHECKED, contractorScores, worksNear } = require('../services/contractors');
 const { handoversOf } = require('../services/handovers');
-const { recordSiteVisit, recordTarget, watchAgencyRepair } = require('../services/siteVisits');
+const { damageLeft, recordSiteVisit, recordTarget, watchAgencyRepair } = require('../services/siteVisits');
 const risk = require('../services/risk');
+const { refreshUrgency, urgencyLater } = require('../services/urgency');
 const helper = require('../services/helper');
 const audit = require('../services/audit');
 const { CSV_BOM, toCsvRow } = require('../utils/csv');
@@ -65,6 +66,32 @@ const getImport = handle(async (req, res) => {
   const job = await CityImport.findByPk(req.params.id, { include: [creator] });
   if (!job) throw new Refusal(404, 'File not found');
   return res.json(serializeImport(job));
+});
+// DELETE /api/city/imports/:id: a file sent by mistake. What people have worked on since stays.
+const UNTOUCHED = `visited_at IS NULL AND decision IS NULL AND handed_over IS NULL AND issue_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM trial_sites s WHERE s.record_id = city_records.id) AND NOT EXISTS (SELECT 1 FROM handovers h WHERE h.record_id = city_records.id)`;
+const removeImport = handle(async (req, res) => {
+  const result = await sequelize.transaction(async (transaction) => {
+    const job = await CityImport.findByPk(req.params.id, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!job) throw new Refusal(404, 'File not found');
+    if (!['complaints', 'works', 'places'].includes(job.kind)) throw new Refusal(409, 'This kind of file can not be taken back. Send a corrected one instead.');
+    if (['waiting', 'running'].includes(job.status)) throw new Refusal(409, 'The file is still being read.');
+    if (job.status === 'removed') throw new Refusal(409, 'This file was taken back before.');
+    const options = { type: QueryTypes.SELECT, replacements: { id: job.id } };
+    const table = { complaints: 'city_records', works: 'works', places: 'places' }[job.kind];
+    const [{ n: removed }] = await sequelize.query(
+      `WITH gone AS (DELETE FROM ${table} WHERE import_id = :id ${job.kind === 'complaints' ? `AND ${UNTOUCHED}` : ''} RETURNING 1) SELECT COUNT(*) AS n FROM gone`, { ...options, transaction }
+    );
+    const [{ n: kept }] = await sequelize.query(`SELECT COUNT(*) AS n FROM ${table} WHERE import_id = :id`, { ...options, transaction });
+    await job.update({ status: 'removed' }, { transaction });
+    const counts = { removed: Number(removed), kept: Number(kept) };
+    await audit.record(audit.ACTIONS.CITY_FILE_REMOVED, {
+      actorId: req.user.userId, target: { type: 'city_import', id: job.id, label: job.filename }, details: { kind: job.kind, ...counts }, transaction,
+    });
+    return { kind: job.kind, ...counts };
+  });
+  if (result.kind === 'places') await refreshUrgency();
+  return res.json({ removed: result.removed, kept: result.kept });
 });
 /** The refused rows as a CSV file, to correct them at the source. */
 const refusedRows = handle(async (req, res) => {
@@ -212,7 +239,7 @@ const recordDetail = async (id) => {
   if (await inRunningTrial(record.id)) throw new Refusal(409, 'This place is part of a running trial. Its details are sealed until the trial is finished.');
   const { rules } = await noteRules();
   const rain = record.check_reason === 'heavy_rain' ? await heaviestRain(record) : null;
-  const marks = record.note ? readNote(record.note, rules).marks : [];
+  const marks = record.note ? marksOf(record.note, rules) : [];
   return {
     ...serializeRecord(record),
     marks,
@@ -277,7 +304,9 @@ const withRecord = (work) => handle(async (req, res) => {
     return answer;
   });
   req.photoInUse = Boolean(photoUrl);
-  return res.status(status).json(await recordDetail(req.params.id));
+  const detail = await recordDetail(req.params.id);
+  if (detail.issue_id) await urgencyLater(detail.issue_id);
+  return res.status(status).json(detail);
 });
 
 // POST /api/city/records/:id/handover { agency, reference, note, sent_on }: no new complaint is needed
@@ -311,6 +340,7 @@ const returnRecordHandover = withRecord(async ({ req, record, transaction }) => 
   const handover = await openHandover(record, transaction);
   await handover.update({ outcome: 'returned', outcome_note: words(req.body.note), closed_by: req.user.userId, closed_at: new Date() }, { transaction });
   await record.update({ handed_over: null }, { transaction }); // back on the list
+  await damageLeft({ record, notBy: handover.agency, userId: req.user.userId, transaction });
   return [audit.ACTIONS.HANDOVER_RETURNED, { agency: handover.agency, note: words(req.body.note) }];
 });
 
@@ -346,7 +376,9 @@ const visitRecord = withUpload(handle(async (req, res) => {
     await recordSiteVisit({ record, seen, photoUrl, userId: req.user.userId, transaction });
   });
   req.photoInUse = Boolean(photoUrl);
-  return res.status(201).json(await recordDetail(req.params.id));
+  const detail = await recordDetail(req.params.id);
+  if (detail.issue_id) await urgencyLater(detail.issue_id);
+  return res.status(201).json(detail);
 }));
 
 // ---------------------------------------------------------------- rules for closing notes
@@ -386,7 +418,7 @@ const tryNote = handle(async (req, res) => {
       throw error;
     }
   }
-  return res.json(readNote(req.body.note, rules));
+  return res.json({ ...readNote(req.body.note, rules), marks: marksOf(req.body.note, rules) });
 });
 
 // ---------------------------------------------------------------- rain and places
@@ -408,7 +440,9 @@ const addRain = handle(async (req, res) => {
   const saved = await saveRain({ day, mm: Number(req.body.mm), source: 'staff' });
   await audit.record(audit.ACTIONS.RAIN_RECORDED, { actorId: req.user.userId, target: { type: 'rain', id: day, label: day }, details: { mm: saved.mm } });
   const planned = await planRainVisits();
-  return res.status(201).json({ day: saved.day, mm: saved.mm, planned });
+  // Closed complaints from the city's files that are on the list because of rain.
+  const listed = await CityRecord.count({ where: { ...WAITING, check_reason: 'heavy_rain' } });
+  return res.status(201).json({ day: saved.day, mm: saved.mm, planned, listed });
 });
 
 // ---------------------------------------------------------------- wards, contractors, prediction
@@ -435,7 +469,7 @@ const learnRisk = handle(async (req, res) => {
 const listRestoreTests = handle(async (req, res) => res.json(await RestoreTest.findAll({ order: [['created_at', 'DESC']], limit: 12 })));
 
 module.exports = {
-  startImport, listImports, getImport, refusedRows, listRecords, exportRecords, summary, getRecord, getPlace, decide, visitRecord,
+  startImport, listImports, getImport, removeImport, refusedRows, listRecords, exportRecords, summary, getRecord, getPlace, decide, visitRecord,
   handOverRecord, updateRecordHandover, confirmRecordHandover, returnRecordHandover,
   getRules, saveRules, tryNote, listRain, addRain, getWards, getContractors, getWorks, getRisk, learnRisk, listRestoreTests,
   seenOnSite, storePhoto,

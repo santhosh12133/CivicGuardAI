@@ -68,6 +68,7 @@ router.post(
 );
 router.get('/imports', city.listImports);
 router.get('/imports/:id', param('id').isUUID(), city.getImport);
+router.delete('/imports/:id', adminOnly, param('id').isUUID(), city.removeImport);
 router.get('/imports/:id/refused.csv', param('id').isUUID(), city.refusedRows);
 
 const filters = [

@@ -5,6 +5,7 @@ const { STAFF_ROLES } = require('../utils/serializeIssue');
 const { startTrial, trialDetail } = require('../services/trials');
 const { currentModel, highOf } = require('../services/risk');
 const { recordSiteVisit } = require('../services/siteVisits');
+const { urgencyLater } = require('../services/urgency');
 const { seenOnSite, storePhoto } = require('./cityController');
 const { isoDate } = require('../services/repairs');
 const audit = require('../services/audit');
@@ -72,16 +73,18 @@ const visitSite = withUpload(handle(async (req, res) => {
     throw new Refusal(400, 'The file has no position for this place. Add yours, so that the damage can be found again.');
   }
   const photoUrl = await storePhoto(req);
+  let issueId = null;
   await sequelize.transaction(async (transaction) => {
     await running(trial.id, transaction);
     const record = await CityRecord.findByPk(site.record_id, { transaction, lock: transaction.LOCK.UPDATE });
     if (await SiteVisit.count({ where: { trial_site_id: site.id, second }, transaction })) throw new Refusal(409, 'This visit is already recorded.');
     if (!second && !trial.engineer_id && (await SiteVisit.count({ where: { trial_site_id: site.id, visited_by: userId }, transaction }))) throw new Refusal(409, 'You have already visited this place.');
-    await recordSiteVisit({ record, trialSiteId: site.id, second, seen, photoUrl, userId, transaction });
+    ({ issueId } = await recordSiteVisit({ record, trialSiteId: site.id, second, seen, photoUrl, userId, transaction }));
     // Recording a visit is using CivicFix that day; a remark written by hand stays.
     await TrialDay.findOrCreate({ where: { trial_id: trial.id, day: isoDate(Date.now()) }, defaults: { used: true, written_by: userId }, transaction });
   });
   req.photoInUse = Boolean(photoUrl);
+  if (issueId) await urgencyLater(issueId);
   return res.status(201).json(await trialDetail(trial.id, req.user));
 }));
 

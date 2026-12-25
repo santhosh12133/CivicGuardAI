@@ -24,6 +24,7 @@ const NOTICE = {
     subject: { failed: 'Repair has failed', contractor: 'Repair needed', agency: 'Request for repair', city: 'Work order' },
     again: (on) => `The repair described below was visited on ${on} and the damage was found again.`,
     reported: 'The problem described below was reported by a resident.',
+    found: ({ ref, closed, visited }) => `Complaint ${ref} was closed${closed ? ` on ${closed}` : ''}. When the place was visited on ${visited}, the damage was there.`,
     liable: (until) => `According to our record you are liable for defects in this work until ${until}.`,
     liableUnknown: 'According to our record you carried out this work. [Add the date until which the contractor is liable.]',
     agency: 'According to our record it belongs to your organisation.',
@@ -43,6 +44,7 @@ const NOTICE = {
     subject: { failed: 'ದುರಸ್ತಿ ವಿಫಲವಾಗಿದೆ', contractor: 'ದುರಸ್ತಿ ಅಗತ್ಯವಿದೆ', agency: 'ದುರಸ್ತಿಗಾಗಿ ಮನವಿ', city: 'ಕೆಲಸದ ಆದೇಶ' },
     again: (on) => `ಕೆಳಗೆ ವಿವರಿಸಿದ ದುರಸ್ತಿಯನ್ನು ${on} ರಂದು ಪರಿಶೀಲಿಸಲಾಗಿದ್ದು, ಹಾನಿ ಮತ್ತೆ ಕಂಡುಬಂದಿದೆ.`,
     reported: 'ಕೆಳಗೆ ವಿವರಿಸಿದ ಸಮಸ್ಯೆಯನ್ನು ನಾಗರಿಕರೊಬ್ಬರು ವರದಿ ಮಾಡಿದ್ದಾರೆ.',
+    found: ({ ref, closed, visited }) => `ದೂರು ಸಂಖ್ಯೆ ${ref} ಅನ್ನು ${closed ? `${closed} ರಂದು ` : ''}ಮುಕ್ತಾಯಗೊಳಿಸಲಾಗಿತ್ತು. ${visited} ರಂದು ಸ್ಥಳವನ್ನು ಪರಿಶೀಲಿಸಿದಾಗ ಹಾನಿ ಕಂಡುಬಂದಿದೆ.`,
     liable: (until) => `ನಮ್ಮ ದಾಖಲೆಯ ಪ್ರಕಾರ, ${until} ರವರೆಗೆ ಈ ಕೆಲಸದ ದೋಷಗಳಿಗೆ ನೀವು ಹೊಣೆಗಾರರಾಗಿರುತ್ತೀರಿ.`,
     liableUnknown: 'ನಮ್ಮ ದಾಖಲೆಯ ಪ್ರಕಾರ ಈ ಕೆಲಸವನ್ನು ನೀವು ಮಾಡಿದ್ದೀರಿ. [ಗುತ್ತಿಗೆದಾರರ ಹೊಣೆಗಾರಿಕೆ ಮುಗಿಯುವ ದಿನಾಂಕವನ್ನು ಸೇರಿಸಿ.]',
     agency: 'ನಮ್ಮ ದಾಖಲೆಯ ಪ್ರಕಾರ ಇದು ನಿಮ್ಮ ಸಂಸ್ಥೆಗೆ ಸೇರಿದೆ.',
@@ -62,9 +64,10 @@ const NOTICE = {
 /**
  * The letter to whoever has to act on an issue.
  *
- * `failed` is the latest visit that found the damage back, if any.
+ * `failed` is the latest visit that found the damage back, if any. `record` is
+ * the city's closed complaint that the issue came from, if it did.
  */
-const draftNotice = (issue, { failed = null, supporters = 0, today = isoDate(Date.now()), lang = 'en' } = {}) => {
+const draftNotice = (issue, { failed = null, record = null, supporters = 0, today = isoDate(Date.now()), lang = 'en' } = {}) => {
   const words = NOTICE[lang];
   const on = (date) => dateText(date, lang);
   const party = responsibleFor(issue, today);
@@ -75,22 +78,23 @@ const draftNotice = (issue, { failed = null, supporters = 0, today = isoDate(Dat
   const to = kind === 'city' ? words.crew : party.name || (kind === 'contractor' ? '[contractor]' : '[agency]');
   const subject = `${kind === 'contractor' && failed ? words.subject.failed : words.subject[kind]}: ${category}, ${place}`;
 
-  const opening = [failed ? words.again(on(failed.checked_at)) : words.reported];
+  const found = record && { ref: record.ref, closed: record.closed_on && on(record.closed_on), visited: on(record.visited_at || issue.created_at) };
+  const opening = [failed ? words.again(on(failed.checked_at)) : found ? words.found(found) : words.reported];
   if (kind === 'contractor') opening.push(party.liable_until ? words.liable(on(party.liable_until)) : words.liableUnknown);
   else if (kind === 'agency') opening.push(words.agency);
   else if (party?.type === 'contractor') opening.push(words.ended(party.name, on(party.liable_until)));
 
   const { labels } = words;
   const facts = [
-    [labels.problem, `${category}. ${issue.title}`],
+    [labels.problem, issue.title.startsWith(category) ? issue.title : `${category}. ${issue.title}`],
     [labels.place, `${place}\n  https://www.google.com/maps/search/?api=1&query=${Number(issue.latitude)},${Number(issue.longitude)}`],
-    [labels.reported, on(issue.created_at)],
+    [labels.reported, on(record ? record.filed_on : issue.created_at)],
     supporters > 0 && [labels.seen, words.others(supporters)],
     failed?.repaired_at && [labels.repaired, on(failed.repaired_at)],
     failed && [labels.visited, on(failed.checked_at) + (failed.repaired_at ? words.after(daysBetween(failed.repaired_at, failed.checked_at)) : '')],
     failed?.note && [labels.found, failed.note],
     failed?.photo_url && [labels.visitPhoto, failed.photo_url],
-    issue.photo_url && [labels.reportPhoto, issue.photo_url],
+    issue.photo_url && [record ? labels.visitPhoto : labels.reportPhoto, issue.photo_url],
     [labels.number, issue.id],
   ].filter(Boolean);
 
@@ -146,4 +150,4 @@ const draftCase = (record, { rain = null, lang = 'en' } = {}) => {
   return `${words.closed(record.ref, categoryText(record.category, lang).toLowerCase(), note)} ${words[reason]({ agency: record.agency, rain })}`;
 };
 
-module.exports = { LANGUAGES, categoryText, draftNotice, draftCase };
+module.exports = { LANGUAGES, dateText, categoryText, draftNotice, draftCase };

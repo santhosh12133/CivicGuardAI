@@ -1,10 +1,40 @@
 const { getDistance } = require('geolib');
-const { Issue, IssueUpdate, SiteVisit } = require('../models');
-const { isoDate, startWatching } = require('./repairs');
-const { categoryText } = require('./drafts');
+const { literal } = require('sequelize');
+const { Issue, IssueUpdate, SiteVisit, Work } = require('../models');
+const { startWatching } = require('./repairs');
+const { categoryText, dateText } = require('./drafts');
 const audit = require('./audit');
 
 const recordTarget = (record) => ({ type: 'city_record', id: record.id, label: `${record.ref} ${record.kind_text || record.category}` });
+
+/** Opens an issue for the damage a visit found. Returns its id, or null when nobody knows where it is. `notBy`: an agency that said it is not theirs. */
+const openIssueFor = async ({ record, visit, notBy = null, userId, transaction }) => {
+  // Where the visitor stood is the better position; a file often has none.
+  const at = visit.latitude !== null ? visit : record.latitude !== null ? record : null;
+  if (!at) return null;
+  const agency = record.agency === notBy ? null : record.agency;
+  // The contractor's file knows more about the job than the complaint does.
+  const work = record.job_code && (await Work.findOne({ where: { job_code: record.job_code }, order: [literal('liable_until DESC NULLS LAST')], transaction }));
+  const contractor = record.contractor || (!agency && work?.contractor) || null;
+  const sameParty = work && contractor && work.contractor.trim().toLowerCase() === contractor.trim().toLowerCase();
+  const issue = await Issue.create(
+    {
+      title: `${categoryText(record.category, 'en')}: the repair did not hold`,
+      description: `The city closed complaint ${record.ref}${record.closed_on ? ` on ${dateText(record.closed_on, 'en')}` : ''}. A visit on ${dateText(visit.visited_at, 'en')} found the damage.`,
+      category: record.category, latitude: Number(at.latitude), longitude: Number(at.longitude), address: record.address || record.ward,
+      photo_url: visit.photo_url, user_id: null, status: 'Open',
+      responsible_type: contractor ? 'contractor' : agency ? 'agency' : null, responsible_name: contractor || agency || null,
+      liable_until: contractor ? record.liable_until || (sameParty ? work.liable_until : null) : null,
+    },
+    { transaction }
+  );
+  await IssueUpdate.create(
+    { issue_id: issue.id, user_id: userId, to_status: 'Open', note: ['Visited: the damage is there.', visit.note].filter(Boolean).join(' '), photo_url: visit.photo_url },
+    { transaction }
+  );
+  await record.update({ issue_id: issue.id }, { transaction });
+  return issue.id;
+};
 
 /**
  * What somebody saw at a place from the city's files.
@@ -33,30 +63,16 @@ const recordSiteVisit = async ({ record, trialSiteId = null, second = false, see
   if (second) return { visit, issueId: null };
 
   await record.update({ visited_at: visit.visited_at, visit_result: seen.result }, { transaction });
-  // While another agency has it, the damage is known and theirs to repair.
+  // While another agency has it, the damage is theirs to repair. If they send it back, damageLeft() opens the issue.
   if (seen.result !== 'damage' || record.issue_id || record.handed_over === 'open') return { visit, issueId: record.issue_id };
+  return { visit, issueId: await openIssueFor({ record, visit, userId, transaction }) };
+};
 
-  // Where the visitor stands is the better position; a file often has none.
-  const position = at || place;
-  if (!position) return { visit, issueId: null };
-  const contractor = record.contractor;
-  const agency = record.agency;
-  const issue = await Issue.create(
-    {
-      title: `${categoryText(record.category, 'en')}: the repair did not hold`,
-      description: `The city closed complaint ${record.ref}${record.closed_on ? ` on ${record.closed_on}` : ''}. A visit on ${isoDate(Date.now())} found the damage.`,
-      category: record.category, ...position, address: record.address || record.ward, photo_url: photoUrl, user_id: null, status: 'Open',
-      responsible_type: contractor ? 'contractor' : agency ? 'agency' : null, responsible_name: contractor || agency || null,
-      liable_until: contractor ? record.liable_until : null,
-    },
-    { transaction }
-  );
-  await IssueUpdate.create(
-    { issue_id: issue.id, user_id: userId, to_status: 'Open', note: ['Visited: the damage is there.', seen.note].filter(Boolean).join(' '), photo_url: photoUrl },
-    { transaction }
-  );
-  await record.update({ issue_id: issue.id }, { transaction });
-  return { visit, issueId: issue.id };
+/** An agency sent a complaint back. If a visit found damage meanwhile, the city has to act on it. */
+const damageLeft = async ({ record, notBy, userId, transaction }) => {
+  if (record.issue_id) return;
+  const [visit] = await SiteVisit.findAll({ where: { record_id: record.id, second: false, result: ['damage', 'no_damage'] }, order: [['visited_at', 'DESC']], limit: 1, transaction });
+  if (visit?.result === 'damage') await openIssueFor({ record, visit, notBy, userId, transaction });
 };
 
 /**
@@ -69,7 +85,7 @@ const watchAgencyRepair = async ({ record, handover, photoUrl, userId, transacti
   const issue = await Issue.create(
     {
       title: `${categoryText(record.category, 'en')}: repaired by ${handover.agency}`.slice(0, 200),
-      description: `The city passed complaint ${record.ref} to ${handover.agency} on ${handover.sent_on}. They confirmed the repair with a photo.`,
+      description: `The city passed complaint ${record.ref} to ${handover.agency} on ${dateText(handover.sent_on, 'en')}. They confirmed the repair with a photo.`,
       category: record.category, latitude: Number(record.latitude), longitude: Number(record.longitude), address: record.address || record.ward,
       photo_url: photoUrl, resolved_photo_url: photoUrl, user_id: null, status: 'Resolved', resolved_at: new Date(),
       responsible_type: 'agency', responsible_name: handover.agency,
@@ -84,4 +100,4 @@ const watchAgencyRepair = async ({ record, handover, photoUrl, userId, transacti
   await record.update({ issue_id: issue.id }, { transaction });
 };
 
-module.exports = { recordTarget, recordSiteVisit, watchAgencyRepair };
+module.exports = { recordTarget, recordSiteVisit, watchAgencyRepair, damageLeft };

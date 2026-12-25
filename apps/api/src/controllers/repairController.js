@@ -1,7 +1,7 @@
 const { validationResult } = require('express-validator');
 const { Op, QueryTypes, literal } = require('sequelize');
 const { getDistance } = require('geolib');
-const { Issue, IssueUpdate, RepairAnswer, RepairCheck, User, sequelize } = require('../models');
+const { CityRecord, Issue, IssueUpdate, RepairAnswer, RepairCheck, User, sequelize } = require('../models');
 const { withUpload } = require('../middleware/upload');
 const { PHOTO_NOT_PROCESSED, storeUpload } = require('../services/uploads');
 const { issueDetail, serializeCheck, supportedAmong } = require('../services/issueDetail');
@@ -286,7 +286,8 @@ const getNotice = async (req, res, next) => {
       order: [['checked_at', 'DESC']],
     });
     const failed = issue.status !== 'Resolved' && last?.result === 'failed' ? last : null;
-    return res.json(draftNotice(issue, { failed, supporters: issue.support_count, lang: req.query.lang || 'en' }));
+    const record = await CityRecord.findOne({ where: { issue_id: issue.id } });
+    return res.json(draftNotice(issue, { failed, record, supporters: issue.support_count, lang: req.query.lang || 'en' }));
   } catch (error) {
     return next(error);
   }

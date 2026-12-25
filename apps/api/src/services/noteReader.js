@@ -217,4 +217,25 @@ const readNote = (note, rules) => {
   return { reading, agency, marks: mark(spans) };
 };
 
-module.exports = { DEFAULT_RULES, READINGS, MAX_RULES_CHARS, RulesError, parseRules, readNote };
+/**
+ * For people: every place that speaks for the reading, not only the first one
+ * found. Slower, so not used while a file is read.
+ */
+const marksOf = (note, rules) => {
+  const words = wordsOf(note);
+  const { reading, marks } = readNote(note, rules);
+  const all = [...marks];
+  for (const phrase of rules.phrases[reading] || []) {
+    const span = find(phrase, words, rules.known);
+    if (span) all.push([words[span[0]].start, words[span[1]].end]);
+  }
+  const joined = [];
+  for (const [start, end] of all.sort((a, b) => a[0] - b[0] || b[1] - a[1])) {
+    const last = joined[joined.length - 1];
+    if (last && start < last[1]) last[1] = Math.max(last[1], end);
+    else joined.push([start, end]);
+  }
+  return joined;
+};
+
+module.exports = { marksOf, DEFAULT_RULES, READINGS, MAX_RULES_CHARS, RulesError, parseRules, readNote };

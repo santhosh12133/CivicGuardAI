@@ -20,6 +20,7 @@ const ACTIONS = {
   CITY_EXPORTED: 'city.exported',
   DATA_HANDED_OUT: 'data.handed_out',
   CITY_FILE_READ: 'city.file_read',
+  CITY_FILE_REMOVED: 'city.file_removed',
   CITY_DRAFT_APPROVED: 'city.draft_approved',
   CITY_DRAFT_REJECTED: 'city.draft_rejected',
   CITY_VISITED: 'city.visited',

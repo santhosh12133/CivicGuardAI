@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fixtures = require('../fixtures/closing-notes.json');
-const { DEFAULT_RULES, RulesError, parseRules, readNote } = require('../../src/services/noteReader');
+const { DEFAULT_RULES, RulesError, marksOf, parseRules, readNote } = require('../../src/services/noteReader');
 
 // Closing notes are read by plain rules, and every answer shows the words it rests on.
 
@@ -85,4 +85,17 @@ test('a very long note is read quickly', () => {
   read('upload not '.repeat(20_000));
   read('a'.repeat(60_000));
   assert.ok(Date.now() - started < 1000);
+});
+
+test('people see every place that speaks for the reading', () => {
+  const shown = (note) => marksOf(note, rules).map(([start, end]) => note.slice(start, end));
+  const note = 'Tender in process, work will start soon';
+  assert.equal(marked(note).length, 1); // enough to decide
+  assert.ok(shown(note).join(' ').includes('Tender') && shown(note).join(' ').includes('will'), shown(note).join('|'));
+  assert.deepEqual(shown('Work comes under BWSSB'), ['comes under', 'BWSSB']);
+  assert.deepEqual(shown('.'), []);
+  for (const text of [note, 'not our ward, belongs to BDA, forwarded to BDA', 'ಕೆಲಸ ಪ್ರಗತಿಯಲ್ಲಿದೆ']) {
+    const spans = marksOf(text, rules);
+    spans.forEach(([start, end], i) => assert.ok(start < end && (!i || start >= spans[i - 1][1])));
+  }
 });

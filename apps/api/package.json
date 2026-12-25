@@ -16,7 +16,8 @@
     "view-users": "node scripts/view-users.js",
     "prune-uploads": "node scripts/prune-orphan-uploads.js",
     "clean-photos": "node scripts/clean-photo-metadata.js",
-    "hand-over-data": "node scripts/hand-over-data.js"
+    "hand-over-data": "node scripts/hand-over-data.js",
+    "demo-files": "node scripts/demo-files.js"
   },
   "keywords": [],
   "author": "",

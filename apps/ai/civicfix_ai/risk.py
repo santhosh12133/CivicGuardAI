@@ -211,7 +211,7 @@ def train(records):
     tune = (closed > first) & (closed <= second - WINDOW_DAYS)
     test = closed > second
     if min(fit.sum(), tune.sum(), test.sum()) < 200 or len(np.unique(y[fit])) < 2 or len(np.unique(y[tune])) < 2 or len(np.unique(y[test])) < 2:
-        raise NotEnough("The closures cover too short a time: at least about two years are needed.")
+        raise NotEnough("Too few closures in the newest months to test on. Send a file that goes further back or covers more wards.")
 
     data = lgb.Dataset(X[fit], y[fit], feature_name=FEATURES, categorical_feature=["category"], free_raw_data=False)
     check = lgb.Dataset(X[tune], y[tune], reference=data)
