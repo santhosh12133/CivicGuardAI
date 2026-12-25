@@ -2,11 +2,12 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { validationResult } = require('express-validator');
-const { User, roles } = require('../models');
+const { User, roles, sequelize } = require('../models');
 const sessions = require('../services/sessions');
 const otp = require('../services/otp');
 const notify = require('../services/notify');
 const google = require('../services/google');
+const audit = require('../services/audit');
 
 const USER_FIELDS = ['id', 'name', 'email', 'phone', 'role', 'created_at', 'updated_at'];
 const STAFF_ROLES = ['staff', 'admin'];
@@ -21,6 +22,8 @@ const sanitizeUser = (user) => ({
   role: user.role,
   has_password: Boolean(user.password),
 });
+
+const accountTarget = (user) => ({ type: 'account', id: user.id, label: user.name });
 
 const normalizeEmail = (email) => String(email || '').trim().toLowerCase();
 
@@ -455,7 +458,14 @@ const createStaff = async (req, res, next) => {
       });
     }
     const temporaryPassword = generatePassword();
-    const user = await User.create({ name, email, role, password: await bcrypt.hash(temporaryPassword, 10) });
+    const password = await bcrypt.hash(temporaryPassword, 10);
+    const user = await sequelize.transaction(async (transaction) => {
+      const created = await User.create({ name, email, role, password }, { transaction });
+      await audit.record(audit.ACTIONS.STAFF_CREATED, {
+        actorId: req.user.userId, target: accountTarget(created), details: { role }, transaction,
+      });
+      return created;
+    });
     return res.status(201).json({ user: sanitizeUser(user), temporaryPassword });
   } catch (error) {
     return next(error);
@@ -472,7 +482,15 @@ const updateUserRole = async (req, res, next) => {
     }
     const user = await User.findByPk(id);
     if (!user) return res.status(404).json({ message: 'User not found' });
-    await user.update({ role: req.body.role });
+    const from = user.role;
+    if (from !== req.body.role) {
+      await sequelize.transaction(async (transaction) => {
+        await user.update({ role: req.body.role }, { transaction });
+        await audit.record(audit.ACTIONS.ROLE_CHANGED, {
+          actorId: req.user.userId, target: accountTarget(user), details: { from, to: req.body.role }, transaction,
+        });
+      });
+    }
     return res.json({ user: sanitizeUser(user) });
   } catch (error) {
     return next(error);
@@ -486,7 +504,11 @@ const resetUserPassword = async (req, res, next) => {
     const user = await User.findByPk(req.params.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
     const temporaryPassword = generatePassword();
-    await user.update({ password: await bcrypt.hash(temporaryPassword, 10), failed_logins: 0, locked_until: null });
+    const password = await bcrypt.hash(temporaryPassword, 10);
+    await sequelize.transaction(async (transaction) => {
+      await user.update({ password, failed_logins: 0, locked_until: null }, { transaction });
+      await audit.record(audit.ACTIONS.PASSWORD_RESET, { actorId: req.user.userId, target: accountTarget(user), transaction });
+    });
     await sessions.revokeAllSessions(user.id);
     return res.json({ user: sanitizeUser(user), temporaryPassword });
   } catch (error) {

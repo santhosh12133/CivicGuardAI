@@ -22,6 +22,7 @@ const exifDate = (date) => date.toISOString().slice(0, 19).replace('T', ' ').rep
  * @param {boolean} [opts.bare] - return the fixture with no EXIF at all
  * @param {boolean} [opts.zone] - write a UTC offset for the date (false = timezone unknown)
  * @param {string} [opts.dateTag] - 'DateTimeOriginal' or 'CreateDate'
+ * @param {Buffer|null} [opts.pixels] - a JPEG to use instead of a fixture
  * @param {string[]} [opts.rawArgs] - more ExifTool arguments, e.g. '-OwnerName=Asha'
  */
 const makePhoto = async ({
@@ -33,12 +34,14 @@ const makePhoto = async ({
   zone = true,
   dateTag = 'DateTimeOriginal',
   rawArgs = [],
+  pixels = null,
 } = {}) => {
   const source = path.join(FIXTURES, fixture);
-  if (bare) return fs.readFile(source);
+  const image = pixels || (await fs.readFile(source));
+  if (bare) return image;
 
   const target = path.join(os.tmpdir(), `civicguard-${crypto.randomBytes(6).toString('hex')}.jpg`);
-  await fs.copyFile(source, target);
+  await fs.writeFile(target, image);
 
   const tags = {};
   if (camera) Object.assign(tags, { Make: 'TestCam', Model: 'Fixture One' });
@@ -67,12 +70,13 @@ const makePhoto = async ({
 };
 
 /** Builds the multipart body the mobile app sends when reporting an issue. */
-const issueForm = ({ photo, mimeType = 'image/jpeg', filename = 'photo.jpg', lat, lon, title = 'Pothole', description = 'Deep pothole near the bus stop' }) => {
+const issueForm = ({ photo, mimeType = 'image/jpeg', filename = 'photo.jpg', lat, lon, title = 'Pothole', description = 'Deep pothole near the bus stop', clientRef }) => {
   const form = new FormData();
   form.append('title', title);
   form.append('description', description);
   form.append('latitude', String(lat));
   form.append('longitude', String(lon));
+  if (clientRef) form.append('client_ref', clientRef);
   if (photo) form.append('image', new Blob([photo], { type: mimeType }), filename);
   return form;
 };

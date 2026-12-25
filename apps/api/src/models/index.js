@@ -5,6 +5,9 @@ const { IssueUpdate } = require('./IssueUpdate');
 const { Photo } = require('./Photo');
 const { Session } = require('./Session');
 const { OtpCode } = require('./OtpCode');
+const { IssueSupport } = require('./IssueSupport');
+const { Notification } = require('./Notification');
+const { AuditEntry } = require('./AuditEntry');
 
 // Who reported an issue.
 Issue.belongsTo(User, { as: 'reporter', foreignKey: 'user_id', onDelete: 'SET NULL' });
@@ -21,6 +24,15 @@ Issue.hasMany(IssueUpdate, { as: 'updates', foreignKey: 'issue_id', onDelete: 'C
 IssueUpdate.belongsTo(Issue, { foreignKey: 'issue_id', onDelete: 'CASCADE' });
 IssueUpdate.belongsTo(User, { as: 'author', foreignKey: 'user_id', onDelete: 'SET NULL' });
 
+// "I see this too"; removed with the issue or the account.
+IssueSupport.belongsTo(Issue, { foreignKey: 'issue_id', onDelete: 'CASCADE' });
+IssueSupport.belongsTo(User, { foreignKey: 'user_id', onDelete: 'CASCADE' });
+
+Notification.belongsTo(User, { foreignKey: 'user_id', onDelete: 'CASCADE' });
+Notification.belongsTo(Issue, { as: 'issue', foreignKey: 'issue_id', onDelete: 'CASCADE' });
+
+AuditEntry.belongsTo(User, { as: 'actor', foreignKey: 'actor_id', onDelete: 'SET NULL' });
+
 // Signed-in devices; removed with the account.
 Session.belongsTo(User, { foreignKey: 'user_id', onDelete: 'CASCADE' });
 User.hasMany(Session, { foreignKey: 'user_id', onDelete: 'CASCADE' });
@@ -33,6 +45,9 @@ module.exports = {
   Photo,
   Session,
   OtpCode,
+  IssueSupport,
+  Notification,
+  AuditEntry,
   roles,
   statuses,
   PRIORITIES,

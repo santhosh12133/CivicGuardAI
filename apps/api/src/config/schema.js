@@ -2,6 +2,35 @@ const { sequelize } = require('./db');
 // Loads every model and association.
 require('../models');
 
+// Columns that were NOT NULL in earlier versions.
+const RELAXED_COLUMNS = [
+  ['users', 'email'],
+  ['users', 'password'],
+];
+
+// Indexes on columns that an older database may still lack, so they are created
+// after the columns rather than by sync(). "IF NOT EXISTS" keeps this repeatable.
+const INDEXES = [
+  'CREATE INDEX IF NOT EXISTS issues_created_at ON issues (created_at DESC)',
+  'CREATE INDEX IF NOT EXISTS issues_status_created_at ON issues (status, created_at DESC)',
+  'CREATE INDEX IF NOT EXISTS issues_user_id ON issues (user_id)',
+  'CREATE INDEX IF NOT EXISTS issues_assigned_to ON issues (assigned_to) WHERE assigned_to IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS issues_location ON issues (latitude, longitude)',
+  // One report per client_ref: a phone that retries after a lost reply gets the first one back.
+  'CREATE UNIQUE INDEX IF NOT EXISTS issues_user_client_ref ON issues (user_id, client_ref) WHERE client_ref IS NOT NULL',
+];
+
+// Any number; every instance must use the same one.
+const SCHEMA_LOCK = 719_204_511;
+
+/** updateSchema(), on one instance at a time when several start together. */
+const syncSchema = () =>
+  sequelize.transaction(async (transaction) => {
+    // Held until this transaction ends. The changes run on other connections.
+    await sequelize.query('SELECT pg_advisory_xact_lock(:lock)', { replacements: { lock: SCHEMA_LOCK }, transaction });
+    return updateSchema();
+  });
+
 /**
  * Creates missing tables and adds missing columns.
  *
@@ -12,12 +41,7 @@ require('../models');
  *
  * @returns {Promise<string[]>} the "table.column" names that were added
  */
-const RELAXED_COLUMNS = [
-  ['users', 'email'],
-  ['users', 'password'],
-];
-
-const syncSchema = async () => {
+const updateSchema = async () => {
   await sequelize.sync();
 
   const queryInterface = sequelize.getQueryInterface();
@@ -50,6 +74,8 @@ const syncSchema = async () => {
       added.push(`${table}.${column} (now optional)`);
     }
   }
+
+  for (const statement of INDEXES) await sequelize.query(statement);
 
   if (added.length) console.log('Updated database schema:', added.join(', '));
   return added;

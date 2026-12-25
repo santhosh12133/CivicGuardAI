@@ -6,6 +6,7 @@ const { startTestServer } = require('../helpers/server');
 const { makePhoto, issueForm } = require('../helpers/photos');
 const crypto = require('crypto');
 const os = require('os');
+const sharp = require('sharp');
 const { exiftool } = require('../../src/utils/exiftool');
 const { Issue, Photo, sequelize } = require('../../src/models');
 
@@ -200,25 +201,29 @@ const metadataOf = async (bytes) => {
 const PRIVATE_TAGS = ['Make', 'Model', 'OwnerName', 'SerialNumber', 'DateTimeOriginal', 'GPSLatitude', 'GPSLongitude', 'GPSPosition'];
 const PERSONAL = ['-OwnerName=Asha Rao', '-SerialNumber=SN-12345', '-Orientation#=6'];
 
-test('the public photo keeps its orientation but not who, where, when or which phone', async () => {
-  const photo = await makePhoto({ gps: MG_ROAD, rawArgs: PERSONAL });
+// Wider than tall, and stored sideways by a phone held upright.
+const sidewaysPixels = () => sharp(path.join(__dirname, '../fixtures/pothole.jpg')).resize(3000, 2000, { fit: 'fill' }).jpeg().toBuffer();
+
+test('the public photo is upright and small, without who, where, when or which phone', async () => {
+  const photo = await makePhoto({ gps: MG_ROAD, rawArgs: PERSONAL, pixels: await sidewaysPixels() });
   const original = await metadataOf(photo);
   for (const tag of PRIVATE_TAGS) assert.notEqual(original[tag], undefined, `the test photo should have ${tag}`);
+  assert.equal(original.Orientation, 6);
 
   const res = await api.request('POST', '/api/issues', { token: citizen.token, form: issueForm({ photo, ...MG_ROAD }) });
   assert.equal(res.status, 201, JSON.stringify(res.body));
 
-  const published = await fetch(res.body.photo_url);
-  const metadata = await metadataOf(Buffer.from(await published.arrayBuffer()));
-  for (const tag of PRIVATE_TAGS) assert.equal(metadata[tag], undefined, `${tag} is still in the public photo`);
-  assert.equal(original.Orientation, 6);
-  assert.equal(metadata.Orientation, 6, 'without it, phone photos would appear sideways');
-  assert.equal(metadata.ImageWidth, original.ImageWidth);
+  const published = Buffer.from(await (await fetch(res.body.photo_url)).arrayBuffer());
+  const metadata = await metadataOf(published);
+  for (const tag of [...PRIVATE_TAGS, 'Orientation']) assert.equal(metadata[tag], undefined, `${tag} is still in the public photo`);
+  const { width, height, format } = await sharp(published).metadata();
+  assert.deepEqual([width, height, format], [1365, 2048, 'jpeg'], 'turned upright and reduced to 2048 px');
 
-  // Nor does the disk cache keep the original, under any name.
-  const name = photoName(res.body.photo_url);
-  assert.deepEqual(fs.readdirSync(UPLOADS_DIR).filter((file) => file.startsWith(name)), [name]);
-  assert.equal((await metadataOf(fs.readFileSync(path.join(UPLOADS_DIR, name)))).GPSLatitude, undefined);
+  const thumb = Buffer.from(await (await fetch(`${res.body.photo_url}?size=thumb`)).arrayBuffer());
+  const small = await sharp(thumb).metadata();
+  assert.deepEqual([small.width, small.height], [320, 480]);
+  assert.ok(thumb.length < published.length);
+  for (const tag of PRIVATE_TAGS) assert.equal((await metadataOf(thumb))[tag], undefined, tag);
 });
 
 test('resolution photos from staff are cleaned too', async () => {
@@ -234,17 +239,50 @@ test('resolution photos from staff are cleaned too', async () => {
   for (const tag of PRIVATE_TAGS) assert.equal(metadata[tag], undefined, tag);
 });
 
-test('a photo whose metadata cannot be removed is refused, not published', async (t) => {
-  const photo = await makePhoto({ gps: MG_ROAD }); // before the mock: this writes with ExifTool too
-  t.mock.method(exiftool, 'write', async () => { throw new Error('disk full'); });
+test('a photo that is cut off, or is not really a photo, is refused and nothing is kept', async (t) => {
   t.mock.method(console, 'warn', () => {});
+  const whole = await makePhoto({ gps: MG_ROAD, pixels: await sidewaysPixels() });
+  const cutOff = whole.subarray(0, Math.floor(whole.length / 2));
   const { res, leftover } = await uploadsLeftBy(() =>
-    api.request('POST', '/api/issues', { token: citizen.token, form: issueForm({ photo, ...MG_ROAD }) })
+    api.request('POST', '/api/issues', { token: citizen.token, form: issueForm({ photo: cutOff, ...MG_ROAD }) })
   );
   assert.equal(res.status, 400);
   assert.match(res.body.message, /could not be processed/i);
   assert.deepEqual(leftover, []);
-  assert.equal(await Issue.count(), 0);
+
+  const created = await report({ gps: MG_ROAD }, MG_ROAD)();
+  const photosBefore = await Photo.count();
+  const form = new FormData();
+  form.append('status', 'Resolved');
+  form.append('image', new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'], { type: 'image/jpeg' }), 'x.jpg');
+  const update = await api.request('PUT', `/api/issues/${created.body.id}`, { token: staff.token, form });
+  assert.equal(update.status, 400);
+  assert.equal((await api.request('GET', `/api/issues/${created.body.id}`)).body.status, 'Open');
+  assert.equal(await Photo.count(), photosBefore);
+});
+
+test('a stored photo is removed again if the report cannot be saved', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const photosBefore = await Photo.count();
+  t.mock.method(Issue, 'create', async () => { throw new Error('database went away'); });
+  const res = await report({ gps: MG_ROAD }, MG_ROAD)();
+  t.mock.restoreAll();
+  assert.equal(res.status, 500);
+  assert.equal(res.body.requestId, res.headers.get('x-request-id'));
+  // Removed just after the reply is sent.
+  for (let i = 0; i < 20 && (await Photo.count()) !== photosBefore; i += 1) await sleep(50);
+  assert.equal(await Photo.count(), photosBefore);
+});
+
+test('photos stored before thumbnails existed get one when it is first asked for', async () => {
+  const created = await report({ gps: MG_ROAD }, MG_ROAD)();
+  const name = photoName(created.body.photo_url);
+  await Photo.update({ thumb: null }, { where: { name } });
+  const res = await fetch(`${created.body.photo_url}?size=thumb`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'image/jpeg');
+  assert.ok((await Photo.findByPk(name)).thumb, 'saved for next time');
+  assert.equal((await fetch(`${api.baseUrl}/uploads/issue-1-${'0'.repeat(24)}.jpg?size=thumb`)).status, 404);
 });
 
 // ---------- resolution evidence ----------
@@ -341,12 +379,35 @@ for (const [label, action, expectedStatus] of [
   });
 }
 
-test('an accepted report keeps its photo', async () => {
-  const res = await report({ gps: MG_ROAD }, MG_ROAD)();
+test('an accepted report leaves no file either: the photo is in the database', async () => {
+  const { res, leftover } = await uploadsLeftBy(report({ gps: MG_ROAD }, MG_ROAD));
   assert.equal(res.status, 201);
-  const name = res.body.photo_url.split('/').pop();
-  await sleep(100);
-  assert.ok(fs.existsSync(path.join(UPLOADS_DIR, name)));
+  assert.deepEqual(leftover, []);
+  assert.equal((await fetch(res.body.photo_url)).status, 200);
+});
+
+test('sending the same report again returns the first one', async () => {
+  const photo = await makePhoto({ gps: MG_ROAD });
+  const clientRef = crypto.randomUUID();
+  const send = (who = citizen) =>
+    api.request('POST', '/api/issues', { token: who.token, form: issueForm({ photo, ...MG_ROAD, clientRef }) });
+
+  // Twice at once, as when a phone gives up waiting and retries, then once more.
+  const both = await Promise.all([send(), send()]);
+  assert.deepEqual(both.map((res) => res.status).sort(), [200, 201]);
+  const again = await send();
+  assert.equal(again.status, 200);
+  assert.equal(new Set([...both, again].map((res) => res.body.id)).size, 1);
+  assert.equal(await Issue.count(), 1);
+  assert.equal(await Photo.count({ where: { name: photoName(again.body.photo_url) } }), 1, 'its photo is still there');
+  assert.equal(again.body.client_ref, undefined);
+
+  const other = await api.createUser('citizen');
+  assert.equal((await send(other)).status, 201, 'the reference belongs to one person');
+  const bad = await api.request('POST', '/api/issues', {
+    token: citizen.token, form: issueForm({ photo, ...MG_ROAD, clientRef: 'not-a-uuid' }),
+  });
+  assert.equal(bad.status, 400);
 });
 
 test('a rejected staff update leaves no file in uploads/', async () => {
@@ -383,12 +444,15 @@ test('pruneOrphanUploads removes old unreferenced uploads only', async () => {
   const accepted = await report({ gps: MG_ROAD }, MG_ROAD)();
   assert.equal(accepted.status, 201);
   const referenced = accepted.body.photo_url.split('/').pop();
+  // The upload itself is removed just after the reply; wait for that first.
+  while (fs.existsSync(path.join(UPLOADS_DIR, referenced))) await sleep(20);
 
   const twoHoursAgo = new Date(Date.now() - 2 * HOUR);
   const oldOrphan = `issue-${Date.now()}-${'a'.repeat(24)}.jpg`;
   const newOrphan = `issue-${Date.now()}-${'b'.repeat(24)}.jpg`;
   const unrelated = 'keep-me.txt';
-  for (const name of [oldOrphan, newOrphan, unrelated]) {
+  // Older versions kept a copy of accepted photos here too.
+  for (const name of [oldOrphan, newOrphan, unrelated, referenced]) {
     fs.writeFileSync(path.join(UPLOADS_DIR, name), 'x');
   }
   fs.utimesSync(path.join(UPLOADS_DIR, oldOrphan), twoHoursAgo, twoHoursAgo);
@@ -410,7 +474,7 @@ test('pruneOrphanUploads removes old unreferenced uploads only', async () => {
     assert.equal(fs.existsSync(path.join(UPLOADS_DIR, referenced)), true);
     assert.equal(fs.existsSync(path.join(UPLOADS_DIR, newOrphan)), true);
   } finally {
-    for (const name of [oldOrphan, newOrphan, unrelated]) {
+    for (const name of [oldOrphan, newOrphan, unrelated, referenced]) {
       fs.rmSync(path.join(UPLOADS_DIR, name), { force: true });
     }
   }
@@ -552,7 +616,7 @@ test('cleanStoredPhotos strips older photos once and keeps what they proved', as
   const bytes = Buffer.from(await published.arrayBuffer());
   const metadata = await metadataOf(bytes);
   for (const tag of PRIVATE_TAGS) assert.equal(metadata[tag], undefined, tag);
-  assert.equal(metadata.Orientation, 6);
+  assert.equal(metadata.Orientation, 6, 'older photos are not turned, so the tag must stay');
   assert.equal((await Photo.findByPk(name)).size, bytes.length);
 
   assert.deepEqual((await cleanStoredPhotos({ dryRun: false })).cleaned, [], 'a second run finds nothing to do');

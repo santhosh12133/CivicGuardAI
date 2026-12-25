@@ -1,9 +1,10 @@
 const fs = require('fs/promises');
 const path = require('path');
 const { Photo } = require('../models');
+const { makeThumbnail } = require('../services/photoProcessing');
 
-// Where multer writes incoming files. On hosts with an ephemeral filesystem
-// this is only a cache; the photos table is the durable copy.
+// Where multer writes incoming files until they are processed. Photos live in
+// the photos table; only ones from before that are still read from here.
 const UPLOADS_DIR = path.join(__dirname, '../../uploads');
 
 // Names the upload middleware generates. Anything else is never stored or served.
@@ -29,20 +30,14 @@ const photoNameFromUrl = (url) => {
   return UPLOAD_NAME.test(name) ? name : null;
 };
 
-/**
- * Copies a file saved by the upload middleware into the photos table.
- * The local file stays as a cache; the database copy is the durable one.
- */
-const savePhoto = async (file) => {
-  const data = await fs.readFile(file.path);
-  await Photo.upsert({
-    name: file.filename,
-    mime_type: MIME_TYPES[path.extname(file.filename)] || file.mimetype || 'application/octet-stream',
-    size: data.length,
-    data,
-  });
-  return file.filename;
+/** Stores a processed photo (see services/photoProcessing.js) as a JPEG. */
+const savePhoto = async ({ name, data, thumb }) => {
+  await Photo.upsert({ name, mime_type: 'image/jpeg', size: data.length, data, thumb });
+  return name;
 };
+
+/** The stored name for an upload: processed photos are always JPEGs. */
+const storedName = (filename) => `${path.parse(filename).name}.jpg`;
 
 /**
  * Deletes stored photos (database row and local cached file) by URL or name.
@@ -55,10 +50,29 @@ const deletePhotos = async (...urlsOrNames) => {
   return Photo.destroy({ where: { name: names } });
 };
 
-/** Loads a stored photo, or null. */
+/** Loads a stored photo as { mime_type, data }, or null. */
 const findPhoto = async (name) => {
   if (!UPLOAD_NAME.test(name)) return null;
-  return Photo.findByPk(name);
+  return Photo.findByPk(name, { attributes: ['mime_type', 'data'] });
+};
+
+/** Loads the small copy of a stored photo, making it if it's missing. */
+const findThumbnail = async (name) => {
+  if (!UPLOAD_NAME.test(name)) return null;
+  const stored = await Photo.findByPk(name, { attributes: ['thumb'] });
+  if (!stored) return null;
+  if (stored.thumb) return { mime_type: 'image/jpeg', data: stored.thumb };
+  const original = await findPhoto(name);
+  if (!original) return null;
+  try {
+    const thumb = await makeThumbnail(original.data);
+    await Photo.update({ thumb }, { where: { name } });
+    return { mime_type: 'image/jpeg', data: thumb };
+  } catch (error) {
+    // An older photo that can't be decoded: the browser may still manage.
+    console.warn('Could not make a thumbnail:', name, error.message);
+    return original;
+  }
 };
 
 module.exports = {
@@ -68,4 +82,6 @@ module.exports = {
   savePhoto,
   deletePhotos,
   findPhoto,
+  findThumbnail,
+  storedName,
 };

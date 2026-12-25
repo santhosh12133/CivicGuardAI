@@ -2,9 +2,12 @@ const https = require('https');
 
 // In-memory cache for geocoding results
 // Key: "lat,lon" (rounded to 4 decimal places for consistency)
-// Value: { address, timestamp }
+// Value: { address, expiresAt }
 const geocodingCache = new Map();
 const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+// After a failed lookup the coordinates stand in for the address. Try again
+// soon, so an outage doesn't label an area's reports for a whole day.
+const FAILED_TTL = 10 * 60 * 1000;
 const CACHE_MAX_SIZE = 1000; // Max entries to prevent memory leak
 
 /**
@@ -23,7 +26,7 @@ const getCacheKey = (latitude, longitude) => {
 const cleanCache = () => {
   const now = Date.now();
   for (const [key, value] of geocodingCache.entries()) {
-    if (now - value.timestamp > CACHE_TTL) {
+    if (now >= value.expiresAt) {
       geocodingCache.delete(key);
     }
   }
@@ -64,10 +67,8 @@ const reverseGeocode = async (latitude, longitude, retries = 2) => {
 
   // Check cache first
   const cacheKey = getCacheKey(lat, lon);
-  if (geocodingCache.has(cacheKey)) {
-    const cached = geocodingCache.get(cacheKey);
-    return cached.address;
-  }
+  const cached = geocodingCache.get(cacheKey);
+  if (cached && Date.now() < cached.expiresAt) return cached.address;
 
   // Try with retries
   let lastError;
@@ -76,10 +77,7 @@ const reverseGeocode = async (latitude, longitude, retries = 2) => {
       const address = await performGeocode(lat, lon, attempt);
 
       // Cache the result
-      geocodingCache.set(cacheKey, {
-        address,
-        timestamp: Date.now(),
-      });
+      geocodingCache.set(cacheKey, { address, expiresAt: Date.now() + CACHE_TTL });
 
       // Periodically clean cache
       if (geocodingCache.size % 50 === 0) {
@@ -111,11 +109,7 @@ const reverseGeocode = async (latitude, longitude, retries = 2) => {
   // Return formatted coordinates as fallback
   const fallbackAddress = formatCoordinatesAsAddress(lat, lon);
 
-  // Cache the fallback too (shorter TTL)
-  geocodingCache.set(cacheKey, {
-    address: fallbackAddress,
-    timestamp: Date.now(),
-  });
+  geocodingCache.set(cacheKey, { address: fallbackAddress, expiresAt: Date.now() + FAILED_TTL });
 
   return fallbackAddress;
 };

@@ -49,29 +49,34 @@ const toClientError = (error) => {
   return clientError;
 };
 
-// Multer saves the file before the controller validates it. If the request
-// then fails (bad fields, rejected evidence, missing issue, server error),
-// remove the file, and any copy already saved to the photos table, so
-// rejected photos are not kept or served from /uploads.
-const discardFileOnFailure = (req, res) => {
-  if (!req.file || !req.file.filename) return;
-  const { filename } = req.file;
-  res.on('finish', () => {
-    if (res.statusCode < 400) return;
-    deletePhotos(filename).catch((error) => {
-      console.warn('Could not remove rejected upload:', filename, error.code || error.message);
+/**
+ * Wraps a controller that takes an uploaded photo. Multer writes the file
+ * before anything has been checked, so whatever happens it is removed once the
+ * controller is done. If the controller stored a photo (req.storedPhoto) but
+ * never confirmed that something refers to it (req.photoInUse), the stored
+ * photo goes too: rejected photos are not kept or served.
+ */
+const withUpload = (controller) => async (req, res, next) => {
+  try {
+    await controller(req, res, next);
+  } finally {
+    const cleanUp = [];
+    if (req.file?.path) cleanUp.push(fs.promises.rm(req.file.path, { force: true }));
+    if (req.storedPhoto && !req.photoInUse) cleanUp.push(deletePhotos(req.storedPhoto));
+    await Promise.all(cleanUp).catch((error) => {
+      console.warn('Could not remove an upload:', error.code || error.message);
     });
-  });
+  }
 };
 
 module.exports = {
   uploadsDir,
+  withUpload,
   single: (fieldName) => {
     const handler = upload.single(fieldName);
     return (req, res, next) =>
       handler(req, res, (error) => {
         if (error) return next(toClientError(error));
-        discardFileOnFailure(req, res);
         return next();
       });
   },

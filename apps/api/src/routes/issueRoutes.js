@@ -5,6 +5,12 @@ const { PRIORITIES } = require('../models');
 const {
   createIssue,
   getIssues,
+  getCounts,
+  getMap,
+  getNearby,
+  exportIssues,
+  addSupport,
+  removeSupport,
   getAssignees,
   getCategories,
   getStats,
@@ -18,8 +24,19 @@ const {
   authorizeRoles,
 } = require('../middleware/authMiddleware');
 const upload = require('../middleware/upload');
+const { createRateLimiter } = require('../middleware/rateLimiter');
+const { MAX_PAGE, SORTS } = require('../services/issueQuery');
 
 const router = express.Router();
+
+// Stops one account from flooding the city's queue. Per account rather than per
+// address, because many honest phones share a mobile operator's address.
+const reportLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: Number.parseInt(process.env.REPORTS_PER_HOUR || '', 10) || 20,
+  message: 'You have sent a lot of reports in the last hour. Please try again later.',
+  keyFor: (req) => req.user && req.user.userId,
+});
 
 const issueIdValidation = [
   param('id').isUUID().withMessage('Issue id must be a valid UUID'),
@@ -48,6 +65,7 @@ const createIssueValidation = [
     .optional()
     .isIn(CATEGORY_IDS)
     .withMessage('Unknown category'),
+  body('client_ref').optional().isUUID().withMessage('client_ref must be a UUID'),
 ];
 
 const listValidation = [
@@ -62,6 +80,18 @@ const listValidation = [
     .withMessage('assigned_to must be me, none or a user id'),
   query('priority').optional().isIn(PRIORITIES).withMessage(`Priority must be one of: ${PRIORITIES.join(', ')}`),
   query('overdue').optional().isIn(['true', 'false']),
+  query('unresolved').optional().isIn(['true', 'false']),
+  query('q').optional().isString().isLength({ max: 100 }).withMessage('Search for up to 100 characters'),
+  query('sort').optional().isIn(Object.keys(SORTS)).withMessage(`sort must be one of: ${Object.keys(SORTS).join(', ')}`),
+  query('limit').optional().isInt({ min: 1, max: MAX_PAGE }).withMessage(`limit must be 1 to ${MAX_PAGE}`),
+  query('offset').optional().isInt({ min: 0, max: 1_000_000 }).withMessage('offset must be 0 or more'),
+];
+
+const nearbyValidation = [
+  query('latitude').isFloat({ min: -90, max: 90 }).withMessage('Latitude is invalid'),
+  query('longitude').isFloat({ min: -180, max: 180 }).withMessage('Longitude is invalid'),
+  query('radius').optional().isInt({ min: 10, max: 1000 }).withMessage('radius must be 10 to 1000 metres'),
+  query('category').optional().isIn(CATEGORY_IDS).withMessage('Unknown category'),
 ];
 
 const updateIssueValidation = [
@@ -103,15 +133,22 @@ const updateIssueValidation = [
 router.post(
   '/',
   requireAuth,
+  reportLimiter,
   upload.single('image'),
   createIssueValidation,
   createIssue
 );
 router.get('/', identifyUser, listValidation, getIssues);
+router.get('/counts', identifyUser, listValidation, getCounts);
+router.get('/map', identifyUser, listValidation, getMap);
+router.get('/nearby', identifyUser, nearbyValidation, getNearby);
+router.get('/export.csv', requireAuth, authorizeRoles('staff', 'admin'), listValidation, exportIssues);
 router.get('/categories', getCategories);
 router.get('/assignees', requireAuth, authorizeRoles('staff', 'admin'), getAssignees);
 router.get('/stats', requireAuth, authorizeRoles('staff', 'admin'), getStats);
 router.get('/:id', identifyUser, issueIdValidation, getIssueById);
+router.post('/:id/support', requireAuth, issueIdValidation, addSupport);
+router.delete('/:id/support', requireAuth, issueIdValidation, removeSupport);
 router.put(
   '/:id',
   requireAuth,

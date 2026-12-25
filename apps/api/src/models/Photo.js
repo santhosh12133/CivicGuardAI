@@ -24,6 +24,12 @@ const Photo = sequelize.define(
       type: DataTypes.BLOB,
       allowNull: false,
     },
+    // Small JPEG for lists. Null for photos stored before thumbnails existed;
+    // made and saved the first time one is asked for.
+    thumb: {
+      type: DataTypes.BLOB,
+      allowNull: true,
+    },
   },
   {
     tableName: 'photos',

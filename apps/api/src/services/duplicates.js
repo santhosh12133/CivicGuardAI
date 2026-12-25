@@ -1,6 +1,6 @@
-const { QueryTypes } = require('sequelize');
+const { Op, QueryTypes } = require('sequelize');
 const { getDistance } = require('geolib');
-const { sequelize } = require('../config/db');
+const { sequelize, Issue } = require('../models');
 const { calculateSimilarity } = require('../utils/phash');
 
 // At least 90 % of the 64 hash bits agree.
@@ -15,6 +15,20 @@ const HASH = /^[0-9a-f]{16}$/;
 // Node. The CASE keeps malformed hashes away from the cast.
 const DIFFERENT_BITS = `(CASE WHEN phash ~ '^[0-9a-f]{16}$'
   THEN bit_count(CAST('x' || phash AS bit(64)) # CAST('x' || :phash AS bit(64))) END)`;
+
+// A box around a point: a quick first cut that can use an index, before the
+// exact distance is worked out. Coordinates are stored with 6 decimals, so it
+// is widened by one step for rounding.
+const boxAround = ({ latitude, longitude }, metres) => {
+  const latSpan = metres / METRES_PER_DEGREE + 1e-6;
+  const lonSpan = metres / (METRES_PER_DEGREE * Math.max(Math.cos((latitude * Math.PI) / 180), 0.01)) + 1e-6;
+  return {
+    south: latitude - latSpan,
+    north: latitude + latSpan,
+    west: longitude - lonSpan,
+    east: longitude + lonSpan,
+  };
+};
 
 /** Whether any stored photo looks like this one. */
 const hasSimilarPhoto = async (phash) => {
@@ -35,8 +49,6 @@ const findPossibleDuplicates = async (issue) => {
   const latitude = Number(issue.latitude);
   const longitude = Number(issue.longitude);
   const phash = HASH.test(issue.phash || '') ? issue.phash : null;
-  const latSpan = NEARBY_M / METRES_PER_DEGREE;
-  const lonSpan = NEARBY_M / (METRES_PER_DEGREE * Math.max(Math.cos((latitude * Math.PI) / 180), 0.01));
 
   const rows = await sequelize.query(
     `SELECT id, title, status, category, latitude, longitude, phash, photo_url, created_at
@@ -52,11 +64,7 @@ const findPossibleDuplicates = async (issue) => {
       replacements: {
         id: issue.id,
         category: issue.category,
-        // latitude/longitude are stored with 6 decimals; widen by one step for rounding.
-        south: latitude - latSpan - 1e-6,
-        north: latitude + latSpan + 1e-6,
-        west: longitude - lonSpan - 1e-6,
-        east: longitude + lonSpan + 1e-6,
+        ...boxAround({ latitude, longitude }, NEARBY_M),
         phash,
         maxBits: MAX_DIFFERENT_BITS,
       },
@@ -88,4 +96,34 @@ const findPossibleDuplicates = async (issue) => {
     .slice(0, MAX_RESULTS);
 };
 
-module.exports = { NEARBY_M, hasSimilarPhoto, findPossibleDuplicates };
+/**
+ * Unresolved issues within `radius` metres of a point, nearest first, each with
+ * its distance. Shown to a citizen before they send a report.
+ */
+const findNearby = async ({ latitude, longitude, radius, category, limit = MAX_RESULTS, include = [] }) => {
+  const { south, north, west, east } = boxAround({ latitude, longitude }, radius);
+  const issues = await Issue.findAll({
+    where: {
+      status: { [Op.ne]: 'Resolved' },
+      latitude: { [Op.between]: [south, north] },
+      longitude: { [Op.between]: [west, east] },
+      ...(category && { category }),
+    },
+    include,
+    order: [['created_at', 'DESC']],
+    limit: 200,
+  });
+  return issues
+    .map((issue) => ({
+      issue,
+      distance: getDistance(
+        { latitude, longitude },
+        { latitude: Number(issue.latitude), longitude: Number(issue.longitude) }
+      ),
+    }))
+    .filter(({ distance }) => distance <= radius)
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, limit);
+};
+
+module.exports = { NEARBY_M, hasSimilarPhoto, findPossibleDuplicates, findNearby };

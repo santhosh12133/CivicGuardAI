@@ -1,35 +1,26 @@
 const { validationResult } = require('express-validator');
-const { Op, fn, col, QueryTypes } = require('sequelize');
-const { Issue, IssueUpdate, User, sequelize, statuses, PRIORITIES } = require('../models');
+const { Op, fn, col, QueryTypes, UniqueConstraintError } = require('sequelize');
+const { Issue, IssueUpdate, IssueSupport, User, sequelize, statuses, PRIORITIES } = require('../models');
 const { CATEGORIES, CATEGORY_IDS, DEFAULT_CATEGORY } = require('../constants/categories');
 const {
   STAFF_ROLES,
-  OVERDUE_AFTER_DAYS,
   isStaff,
+  reporterInclude,
   staffListIncludes,
   detailIncludes,
   detailOrder,
   serializeIssue,
 } = require('../utils/serializeIssue');
 const { reverseGeocode } = require('../utils/geocoding');
-const { computePHash } = require('../utils/phash');
-const { stripMetadata } = require('../utils/photoMetadata');
-const { savePhoto, deletePhotos } = require('../utils/photoStore');
+const { toCsvRow, CSV_BOM } = require('../utils/csv');
+const { savePhoto, storedName, deletePhotos } = require('../utils/photoStore');
+const { withUpload } = require('../middleware/upload');
+const { processPhoto } = require('../services/photoProcessing');
 const { REVIEW_REASONS, checkPhoto } = require('../services/evidence');
-const { hasSimilarPhoto, findPossibleDuplicates } = require('../services/duplicates');
-
-// Unresolved and past the due date, or (without a due date) older than OVERDUE_AFTER_DAYS.
-// Must match isOverdue() in utils/serializeIssue.js.
-const overdueWhere = () => ({
-  status: { [Op.ne]: 'Resolved' },
-  [Op.or]: [
-    { due_date: { [Op.lt]: new Date().toISOString().slice(0, 10) } },
-    {
-      due_date: null,
-      created_at: { [Op.lt]: new Date(Date.now() - OVERDUE_AFTER_DAYS * 24 * 60 * 60 * 1000) },
-    },
-  ],
-});
+const { hasSimilarPhoto, findPossibleDuplicates, findNearby } = require('../services/duplicates');
+const { MAX_UNPAGED, buildWhere, orderFor, overdueWhere } = require('../services/issueQuery');
+const { notifyFollowers, notifyAssignee } = require('../services/notifications');
+const audit = require('../services/audit');
 
 const isValidTimeZone = (tz) => {
   try {
@@ -41,39 +32,55 @@ const isValidTimeZone = (tz) => {
 };
 const isoDate = (date) => date.toISOString().slice(0, 10);
 
-// Public URL of an uploaded photo. API_HOST / API_PROTOCOL are for servers
+// Public URL of a stored photo. API_HOST / API_PROTOCOL are for servers
 // reached through a tunnel or proxy that hides the public address.
-const uploadUrl = (req) => {
+const photoUrlFor = (req, name) => {
   const host = process.env.API_HOST || req.get('host');
   const protocol = process.env.API_PROTOCOL || req.protocol || 'http';
-  return `${protocol}://${host}/uploads/${req.file.filename}`;
+  return `${protocol}://${host}/uploads/${name}`;
 };
 
-// Photos are public, so nothing is stored until its metadata is gone.
-// Resolves to false when that isn't possible.
-const storePhoto = async (file) => {
-  try {
-    await stripMetadata(file.path);
-  } catch (error) {
-    console.warn('Could not remove photo metadata:', error.message);
-    return false;
-  }
-  await savePhoto(file);
-  return true;
-};
 const PHOTO_NOT_PROCESSED = 'This photo could not be processed. Please take a new one and try again.';
+
+// Re-encodes the uploaded photo and stores it. Photos are public, so the
+// original, with its metadata, is never kept. Returns null if the file can't be
+// decoded. withUpload() removes the stored photo again unless the controller
+// sets req.photoInUse.
+const storeUpload = async (req, options) => {
+  let processed;
+  try {
+    processed = await processPhoto(req.file.path, options);
+  } catch (error) {
+    console.warn('Could not process an uploaded photo:', error.message);
+    return null;
+  }
+  req.storedPhoto = storedName(req.file.filename);
+  await savePhoto({ name: req.storedPhoto, data: processed.data, thumb: processed.thumb });
+  return { url: photoUrlFor(req, req.storedPhoto), phash: processed.phash };
+};
+
+// Which of these issues the viewer said "I see this too" about.
+const supportedAmong = async (issues, viewer) => {
+  if (!viewer || !issues.length) return new Set();
+  const rows = await IssueSupport.findAll({
+    where: { user_id: viewer.userId, issue_id: issues.map((issue) => issue.id) },
+    attributes: ['issue_id'],
+    raw: true,
+  });
+  return new Set(rows.map((row) => row.issue_id));
+};
 
 // Shapes an issue for the person asking. Staff also get the reports that may
 // describe the same problem.
 const issueDetail = async (id, viewer) => {
   const issue = await Issue.findByPk(id, { include: detailIncludes, order: detailOrder });
   if (!issue) return null;
-  const detail = serializeIssue(issue, viewer);
+  const detail = serializeIssue(issue, viewer, await supportedAmong([issue], viewer));
   if (isStaff(viewer)) detail.possible_duplicates = await findPossibleDuplicates(issue);
   return detail;
 };
 
-const createIssue = async (req, res, next) => {
+const createIssue = withUpload(async (req, res, next) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -82,6 +89,13 @@ const createIssue = async (req, res, next) => {
 
     const { title, description } = req.body;
     const category = req.body.category || DEFAULT_CATEGORY;
+
+    // A report the phone already sent, but whose reply it never got.
+    const clientRef = req.body.client_ref || null;
+    const earlier = () => Issue.findOne({ where: { user_id: req.user.userId, client_ref: clientRef }, attributes: ['id'] });
+    const alreadySent = clientRef && (await earlier());
+    if (alreadySent) return res.json(await issueDetail(alreadySent.id, req.user));
+
     // The route has already checked that these are numbers in range.
     const latitude = Number(req.body.latitude);
     const longitude = Number(req.body.longitude);
@@ -99,17 +113,16 @@ const createIssue = async (req, res, next) => {
       }
       reasons.push(...check.reasons);
       evidence = check.evidence;
-      photoUrl = uploadUrl(req);
+
+      const stored = await storeUpload(req, { hash: true });
+      if (!stored) return res.status(400).json({ message: PHOTO_NOT_PROCESSED });
+      photoUrl = stored.url;
+      phash = stored.phash;
 
       // A repeated photo is flagged, never blocked: two people may photograph
       // the same pothole.
-      try {
-        phash = await computePHash(req.file.path);
-        if (await hasSimilarPhoto(phash)) reasons.push(REVIEW_REASONS.SIMILAR_PHOTO);
-      } catch (error) {
-        console.warn('Could not compare the photo with earlier reports:', error.message);
-        reasons.push(REVIEW_REASONS.DUPLICATE_CHECK_FAILED);
-      }
+      if (!phash) reasons.push(REVIEW_REASONS.DUPLICATE_CHECK_FAILED);
+      else if (await hasSimilarPhoto(phash)) reasons.push(REVIEW_REASONS.SIMILAR_PHOTO);
     } else if (req.body.photo_url) {
       // Older clients may send a link; there is no metadata to check.
       photoUrl = req.body.photo_url;
@@ -118,86 +131,262 @@ const createIssue = async (req, res, next) => {
       reasons.push(REVIEW_REASONS.NO_PHOTO);
     }
 
-    // Persist the photo before the issue, so a stored photo_url always resolves.
-    // If anything below fails, the upload middleware removes it again.
-    if (req.file && !(await storePhoto(req.file))) {
-      return res.status(400).json({ message: PHOTO_NOT_PROCESSED });
-    }
-
     // Last, because it calls an outside service that can take seconds: a
     // rejected photo gets its answer without waiting for an address.
     const address = await reverseGeocode(latitude, longitude);
 
-    const issue = await sequelize.transaction(async (transaction) => {
-      const created = await Issue.create(
-        {
-          title,
-          description,
-          category,
-          user_id: req.user.userId,
-          photo_url: photoUrl,
-          latitude,
-          longitude,
-          address,
-          // Every new report starts Open; only staff/admin move it on (PUT).
-          status: 'Open',
-          needs_review: reasons.length > 0,
-          review_reasons: reasons,
-          evidence,
-          phash,
-        },
-        { transaction }
-      );
-      // First entry of the public timeline.
-      await IssueUpdate.create(
-        { issue_id: created.id, user_id: req.user.userId, to_status: 'Open' },
-        { transaction }
-      );
-      return created;
-    });
+    let issue;
+    try {
+      issue = await sequelize.transaction(async (transaction) => {
+        const created = await Issue.create(
+          {
+            title,
+            description,
+            category,
+            user_id: req.user.userId,
+            photo_url: photoUrl,
+            latitude,
+            longitude,
+            address,
+            // Every new report starts Open; only staff/admin move it on (PUT).
+            status: 'Open',
+            needs_review: reasons.length > 0,
+            review_reasons: reasons,
+            evidence,
+            phash,
+            client_ref: clientRef,
+          },
+          { transaction }
+        );
+        // First entry of the public timeline.
+        await IssueUpdate.create(
+          { issue_id: created.id, user_id: req.user.userId, to_status: 'Open' },
+          { transaction }
+        );
+        return created;
+      });
+    } catch (error) {
+      // The phone sent the same report twice at once; the other one won.
+      if (clientRef && error instanceof UniqueConstraintError) {
+        return res.json(await issueDetail((await earlier()).id, req.user));
+      }
+      throw error;
+    }
+    req.photoInUse = true;
 
     return res.status(201).json(await issueDetail(issue.id, req.user));
   } catch (error) {
     return next(error);
   }
+});
+
+// Checks the query, then its conditions. Answers the request itself and
+// returns null when something is wrong.
+const listConditions = (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    res.status(400).json({ errors: errors.array() });
+    return null;
+  }
+  const conditions = buildWhere(req.query, req.user);
+  if (conditions.status) {
+    res.status(conditions.status).json({ message: conditions.message });
+    return null;
+  }
+  return conditions.where;
 };
 
-// GET /api/issues?status=Open&category=pothole&mine=true&needs_review=true
+// GET /api/issues?status=Open&category=pothole&mine=true&q=signal&sort=newest&limit=20&offset=40
+// With `limit`, X-Total-Count says how many match in all.
 const getIssues = async (req, res, next) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
-    }
+    const where = listConditions(req, res);
+    if (!where) return undefined;
 
-    const where = {};
-    if (req.query.status) where.status = req.query.status;
-    if (req.query.category) where.category = req.query.category;
-    if (req.query.needs_review === 'true') where.needs_review = true;
-    if (req.query.mine === 'true') {
-      if (!req.user) {
-        return res.status(401).json({ message: 'Sign in to see your reports' });
-      }
-      where.user_id = req.user.userId;
-    }
-
-    // Triage filters (staff and admins only).
-    const { assigned_to: assignedTo, priority, overdue } = req.query;
-    if ((assignedTo || priority || overdue) && !isStaff(req.user)) {
-      return res.status(403).json({ message: 'Only staff can filter by assignment, priority or due date' });
-    }
-    if (assignedTo === 'me') where.assigned_to = req.user.userId;
-    else if (assignedTo === 'none') where.assigned_to = null;
-    else if (assignedTo) where.assigned_to = assignedTo;
-    if (priority) where.priority = priority;
-    if (overdue === 'true') Object.assign(where, overdueWhere());
-
+    const paged = req.query.limit !== undefined;
     const issues = await Issue.findAll({
       where,
       include: isStaff(req.user) ? staffListIncludes : [],
-      order: [['created_at', 'DESC']],
+      order: orderFor(req.query.sort),
+      limit: paged ? Number(req.query.limit) : MAX_UNPAGED,
+      offset: Number(req.query.offset || 0),
     });
-    return res.json(issues.map((issue) => serializeIssue(issue, req.user)));
+    if (paged) res.set('X-Total-Count', String(await countMatching(where, req.user)));
+    const supported = req.user ? await supportedAmong(issues, req.user) : undefined;
+    return res.json(issues.map((issue) => serializeIssue(issue, req.user, supported)));
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// A staff search also looks at the reporter's name, so it needs that table.
+const countMatching = (where, viewer) =>
+  Issue.count({ where, include: isStaff(viewer) ? [{ ...reporterInclude, attributes: [] }] : [] });
+
+// GET /api/issues/counts?mine=true&category=pothole: totals for the filter buttons.
+const getCounts = async (req, res, next) => {
+  try {
+    const where = listConditions(req, res);
+    if (!where) return undefined;
+    const rows = await Issue.findAll({
+      where,
+      include: isStaff(req.user) ? [{ ...reporterInclude, attributes: [] }] : [],
+      attributes: ['status', [fn('COUNT', col('Issue.id')), 'count']],
+      group: ['Issue.status'],
+      raw: true,
+    });
+    const byStatus = Object.fromEntries(statuses.map((status) => [status, 0]));
+    for (const row of rows) byStatus[row.status] = Number(row.count);
+    return res.json({ total: Object.values(byStatus).reduce((sum, count) => sum + count, 0), byStatus });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// GET /api/issues/map: just enough of each issue to draw a dot, newest first.
+const MAX_ON_MAP = 5000;
+const getMap = async (req, res, next) => {
+  try {
+    const where = listConditions(req, res);
+    if (!where) return undefined;
+    const staff = isStaff(req.user);
+    const issues = await Issue.findAll({
+      where,
+      include: staff ? [{ ...reporterInclude, attributes: [] }] : [],
+      attributes: ['id', 'title', 'status', 'category', 'latitude', 'longitude', 'address', ...(staff ? ['priority'] : [])],
+      order: orderFor('newest'),
+      limit: MAX_ON_MAP,
+      raw: true,
+    });
+    res.set('X-Total-Count', String(await countMatching(where, req.user)));
+    return res.json(issues.map((issue) => ({ ...issue, latitude: Number(issue.latitude), longitude: Number(issue.longitude) })));
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// GET /api/issues/nearby?latitude&longitude&radius&category: "is it one of these?"
+const getNearby = async (req, res, next) => {
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+    const found = await findNearby({
+      latitude: Number(req.query.latitude),
+      longitude: Number(req.query.longitude),
+      radius: Number(req.query.radius || 100),
+      category: req.query.category,
+    });
+    const supported = req.user ? await supportedAmong(found.map(({ issue }) => issue), req.user) : undefined;
+    return res.json(
+      found.map(({ issue, distance }) => ({ ...serializeIssue(issue, req.user, supported), distance_m: distance }))
+    );
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// GET /api/issues/export.csv: the filtered list as a spreadsheet (staff).
+const CSV_COLUMNS = [
+  ['Report ID', (issue) => issue.id],
+  ['Title', (issue) => issue.title],
+  ['Description', (issue) => issue.description],
+  ['Category', (issue) => CATEGORIES.find((category) => category.id === issue.category)?.label || issue.category],
+  ['Status', (issue) => issue.status],
+  ['Priority', (issue) => issue.priority],
+  ['Assigned to', (issue) => issue.assignee?.name],
+  ['Due date', (issue) => issue.due_date],
+  ['Needs review', (issue) => (issue.needs_review ? 'Yes' : 'No')],
+  ['Supporters', (issue) => issue.support_count],
+  ['Address', (issue) => issue.address],
+  ['Latitude', (issue) => Number(issue.latitude)],
+  ['Longitude', (issue) => Number(issue.longitude)],
+  ['Reported (UTC)', (issue) => issue.created_at.toISOString()],
+  ['Resolved (UTC)', (issue) => issue.resolved_at],
+];
+const EXPORT_BATCH = 500;
+const exportIssues = async (req, res, next) => {
+  try {
+    const where = listConditions(req, res);
+    if (!where) return undefined;
+    const total = await countMatching(where, req.user);
+    // Before anything is sent: an export that can't be recorded doesn't happen.
+    const { assigned_to, category, mine, needs_review, overdue, priority, q, status, unresolved } = req.query;
+    await audit.record(audit.ACTIONS.ISSUES_EXPORTED, {
+      actorId: req.user.userId,
+      details: { rows: total, filters: { assigned_to, category, mine, needs_review, overdue, priority, q, status, unresolved } },
+    });
+
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', `attachment; filename="civicfix-issues-${isoDate(new Date())}.csv"`);
+    res.set('Cache-Control', 'no-store');
+    res.write(CSV_BOM + toCsvRow(CSV_COLUMNS.map(([name]) => name)));
+
+    // Page by (created_at, id) rather than offset: rows added or resolved during
+    // a long export can't shift the pages.
+    let last = null;
+    for (;;) {
+      const after = last && {
+        [Op.or]: [
+          { created_at: { [Op.lt]: last.created_at } },
+          { created_at: last.created_at, id: { [Op.lt]: last.id } },
+        ],
+      };
+      const issues = await Issue.findAll({
+        where: after ? { [Op.and]: [where, after] } : where,
+        include: staffListIncludes,
+        order: orderFor('newest'),
+        limit: EXPORT_BATCH,
+      });
+      if (!issues.length) break;
+      const resolved = await IssueUpdate.findAll({
+        where: { issue_id: issues.map((issue) => issue.id), to_status: 'Resolved' },
+        attributes: ['issue_id', [fn('MAX', col('created_at')), 'at']],
+        group: ['issue_id'],
+        raw: true,
+      });
+      const resolvedAt = new Map(resolved.map((row) => [row.issue_id, new Date(row.at).toISOString()]));
+      const text = issues
+        .map((issue) => {
+          issue.resolved_at = issue.status === 'Resolved' ? resolvedAt.get(issue.id) : null;
+          return toCsvRow(CSV_COLUMNS.map(([, value]) => value(issue)));
+        })
+        .join('');
+      // Wait for a slow connection instead of piling the file up in memory.
+      if (!res.write(text)) await new Promise((resolve) => { res.once('drain', resolve); res.once('close', resolve); });
+      if (res.destroyed || issues.length < EXPORT_BATCH) break;
+      last = issues[issues.length - 1];
+    }
+    return res.end();
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// POST and DELETE /api/issues/:id/support: "I see this too", or not any more.
+const setSupport = (wanted) => async (req, res, next) => {
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+    const issue = await Issue.findByPk(req.params.id, { attributes: ['id', 'user_id', 'status'] });
+    if (!issue) return res.status(404).json({ message: 'Issue not found' });
+    const mine = { issue_id: issue.id, user_id: req.user.userId };
+    if (wanted && issue.user_id === req.user.userId) {
+      return res.status(400).json({ message: 'This is your own report.' });
+    }
+    if (wanted && issue.status === 'Resolved') {
+      return res.status(409).json({ message: 'This report is already resolved. If the problem is back, please report it again.' });
+    }
+
+    const supportCount = await sequelize.transaction(async (transaction) => {
+      // One change at a time per issue, so that the count is always right.
+      await Issue.findByPk(issue.id, { attributes: ['id'], transaction, lock: transaction.LOCK.UPDATE });
+      if (wanted) await IssueSupport.findOrCreate({ where: mine, transaction });
+      else await IssueSupport.destroy({ where: mine, transaction });
+      const count = await IssueSupport.count({ where: { issue_id: issue.id }, transaction });
+      await Issue.update({ support_count: count }, { where: { id: issue.id }, transaction });
+      return count;
+    });
+    return res.json({ support_count: supportCount, supported_by_me: wanted });
   } catch (error) {
     return next(error);
   }
@@ -386,7 +575,7 @@ const getIssueById = async (req, res, next) => {
   }
 };
 
-const updateIssue = async (req, res, next) => {
+const updateIssue = withUpload(async (req, res, next) => {
   try {
     const errors = validationResult(req);
     // Only enforce validation errors if there's no file upload.
@@ -479,35 +668,22 @@ const updateIssue = async (req, res, next) => {
       ...triage,
     };
 
-    // If a file was uploaded (multipart request), construct the public URL
-    // and include it in the updates. This keeps the update logic compatible
-    // with both JSON and multipart/form-data requests.
-    if (req.file) {
-      const uploadedUrl = uploadUrl(req);
-
-      // Determine if this should be stored as a resolved photo.
-      // Check: (1) if status is being set to Resolved in this request,
-      // or (2) if the issue is already Resolved in the database.
-      const statusToCheck = status || issue.status;
-      const willBeResolved = statusToCheck === 'Resolved';
-
-      if (willBeResolved) {
-        updates.resolved_photo_url = uploadedUrl;
-      } else {
-        updates.photo_url = uploadedUrl;
-      }
-    }
-
-    if (!Object.keys(updates).length && !note) {
-      return res.status(400).json({ message: 'No updates provided' });
-    }
-
     if (updates.status && !statuses.includes(updates.status)) {
       return res.status(400).json({ message: 'Invalid status provided' });
     }
 
-    if (req.file && !(await storePhoto(req.file))) {
-      return res.status(400).json({ message: PHOTO_NOT_PROCESSED });
+    let addedPhoto = null;
+    if (req.file) {
+      const stored = await storeUpload(req);
+      if (!stored) return res.status(400).json({ message: PHOTO_NOT_PROCESSED });
+      addedPhoto = stored.url;
+      // The resolution photo if the issue is, or now becomes, Resolved.
+      if ((status || issue.status) === 'Resolved') updates.resolved_photo_url = addedPhoto;
+      else updates.photo_url = addedPhoto;
+    }
+
+    if (!Object.keys(updates).length && !note) {
+      return res.status(400).json({ message: 'No updates provided' });
     }
 
     const previousStatus = issue.status;
@@ -515,8 +691,9 @@ const updateIssue = async (req, res, next) => {
     // Record what citizens should see in the timeline. Replaced photos are kept
     // because earlier timeline entries still show them.
     const statusChanged = updates.status !== undefined && updates.status !== previousStatus;
-    const addedPhoto = req.file ? updates.resolved_photo_url || updates.photo_url : null;
-    // Together, so the timeline never misses a change citizens can see.
+    const triageBefore = Object.fromEntries(Object.keys(triage).map((field) => [field, issue[field]]));
+    // Together, so neither the timeline, the people following the issue nor the
+    // audit log can miss a change.
     await sequelize.transaction(async (transaction) => {
       if (Object.keys(updates).length) {
         await issue.update(updates, { transaction });
@@ -533,12 +710,42 @@ const updateIssue = async (req, res, next) => {
           },
           { transaction }
         );
+        await notifyFollowers(issue, {
+          actorId: req.user.userId,
+          status: statusChanged ? updates.status : null,
+          note,
+          photo: addedPhoto,
+          transaction,
+        });
       }
+      if (triage.assigned_to && triage.assigned_to !== triageBefore.assigned_to) {
+        await notifyAssignee(issue, { actorId: req.user.userId, assigneeId: triage.assigned_to, transaction });
+      }
+      await recordTriage(issue, { before: triageBefore, after: triage, actorId: req.user.userId, transaction });
     });
+    req.photoInUse = true;
 
     return res.json(await issueDetail(issue.id, req.user));
   } catch (error) {
     return next(error);
+  }
+});
+
+// Priority, assignment, due date and evidence reviews are not on the public
+// timeline, so the audit log is where they are recorded.
+const recordTriage = async (issue, { before, after, actorId, transaction }) => {
+  const target = { type: 'issue', id: issue.id, label: issue.title };
+  if (after.needs_review !== undefined) {
+    await audit.record(audit.ACTIONS.ISSUE_REVIEWED, {
+      actorId, target, transaction, details: { needs_review: after.needs_review },
+    });
+  }
+  const changes = {};
+  for (const field of ['priority', 'assigned_to', 'due_date']) {
+    if (after[field] !== undefined && after[field] !== before[field]) changes[field] = { from: before[field], to: after[field] };
+  }
+  if (Object.keys(changes).length) {
+    await audit.record(audit.ACTIONS.ISSUE_TRIAGED, { actorId, target, transaction, details: changes });
   }
 };
 
@@ -559,8 +766,16 @@ const deleteIssue = async (req, res, next) => {
     const timelinePhotos = (await IssueUpdate.findAll({ where: { issue_id: id }, attributes: ['photo_url'], raw: true }))
       .map((update) => update.photo_url)
       .filter(Boolean);
-    await IssueUpdate.destroy({ where: { issue_id: id } });
-    await issue.destroy();
+    await sequelize.transaction(async (transaction) => {
+      await IssueUpdate.destroy({ where: { issue_id: id }, transaction });
+      await issue.destroy({ transaction });
+      await audit.record(audit.ACTIONS.ISSUE_DELETED, {
+        actorId: req.user.userId,
+        target: { type: 'issue', id, label: issue.title },
+        details: { status: issue.status, category: issue.category, reported_at: issue.created_at },
+        transaction,
+      });
+    });
     // The issue's photos are no longer reachable from anywhere; free the space.
     await deletePhotos(issue.photo_url, issue.resolved_photo_url, ...timelinePhotos).catch((error) =>
       console.warn('Could not remove photos of deleted issue:', error.message)
@@ -573,6 +788,12 @@ const deleteIssue = async (req, res, next) => {
 };
 
 module.exports = {
+  getCounts,
+  getMap,
+  getNearby,
+  exportIssues,
+  addSupport: setSupport(true),
+  removeSupport: setSupport(false),
   getAssignees,
   createIssue,
   getIssues,

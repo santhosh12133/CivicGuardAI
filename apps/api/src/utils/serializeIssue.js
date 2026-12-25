@@ -59,18 +59,24 @@ const isOverdue = (issue) => {
   return new Date(issue.created_at).getTime() < Date.now() - OVERDUE_AFTER_DAYS * 24 * 60 * 60 * 1000;
 };
 
+// Bookkeeping that no client needs.
+const INTERNAL_FIELDS = ['client_ref'];
+
 /**
  * Shapes an issue for a given viewer ({ userId, role } or undefined).
+ * `supportedIds` holds the issues the viewer said "I see this too" about.
  *
  * Everyone sees the report and its timeline. Only staff/admin see who
  * reported it; a citizen only learns whether it is their own (is_mine).
  */
-const serializeIssue = (issue, viewer) => {
+const serializeIssue = (issue, viewer, supportedIds) => {
   const plain = typeof issue.get === 'function' ? issue.get({ plain: false }) : issue;
   const json = typeof issue.toJSON === 'function' ? issue.toJSON() : { ...issue };
 
   const result = { ...json };
   result.is_mine = Boolean(viewer && json.user_id && json.user_id === viewer.userId);
+  if (supportedIds) result.supported_by_me = supportedIds.has(json.id);
+  for (const field of INTERNAL_FIELDS) delete result[field];
 
   if (isStaff(viewer)) {
     result.reporter = json.reporter

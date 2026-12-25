@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const { createApp } = require('../../src/app');
 const { sequelize, User } = require('../../src/models');
 const { exiftool } = require('../../src/utils/exiftool');
+const { syncSchema } = require('../../src/config/schema');
 
 const PASSWORD = 'correct-horse-battery';
 
@@ -13,6 +14,7 @@ const PASSWORD = 'correct-horse-battery';
  */
 const startTestServer = async () => {
   await sequelize.sync({ force: true });
+  await syncSchema(); // the indexes, as on a real server
 
   const app = createApp();
   const server = await new Promise((resolve) => {

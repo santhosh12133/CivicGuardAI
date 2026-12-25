@@ -12,6 +12,8 @@ const POLICIES = {
   password_reset: { ttlMs: 15 * 60 * 1000, cooldownMs: 60 * 1000, perHour: 5, numeric: true },
   // Hand-over after "Sign in with Google": long random code, used once, quickly.
   google_login: { ttlMs: 2 * 60 * 1000, cooldownMs: 0, perHour: 100, numeric: false },
+  // Link that lets the phone's browser save "my data", used once, quickly.
+  data_export: { ttlMs: 2 * 60 * 1000, cooldownMs: 0, perHour: 10, numeric: false },
 };
 
 const generate = (numeric) =>
@@ -52,10 +54,17 @@ const issueCode = async (purpose, target, { fixedCode } = {}) => {
   return { code, expiresIn: Math.round(policy.ttlMs / 1000) };
 };
 
+// Uses up a code. False if another request got there first, so that a code
+// works once even when it is sent twice at the same moment.
+const consume = async (record) => {
+  const [count] = await OtpCode.update({ consumed_at: new Date() }, { where: { id: record.id, consumed_at: null } });
+  return count === 1;
+};
+
 /**
  * Checks and uses up a code. Returns { ok: true, target } or
  * { ok: false, reason: 'invalid' | 'expired' | 'too_many_attempts' }.
- * When target is omitted (Google hand-over), the code itself identifies it.
+ * When target is omitted (Google hand-over, data export), the code itself identifies it.
  */
 const verifyCode = async (purpose, target, code) => {
   if (!code || typeof code !== 'string') return { ok: false, reason: 'invalid' };
@@ -64,8 +73,7 @@ const verifyCode = async (purpose, target, code) => {
     const record = await OtpCode.findOne({ where: { purpose, code_hash: hash(code), consumed_at: null } });
     if (!record) return { ok: false, reason: 'invalid' };
     if (record.expires_at < new Date()) return { ok: false, reason: 'expired' };
-    await record.update({ consumed_at: new Date() });
-    return { ok: true, target: record.target };
+    return (await consume(record)) ? { ok: true, target: record.target } : { ok: false, reason: 'invalid' };
   }
 
   const record = await OtpCode.findOne({
@@ -82,8 +90,7 @@ const verifyCode = async (purpose, target, code) => {
     await record.increment('attempts');
     return { ok: false, reason: record.attempts + 1 >= MAX_ATTEMPTS ? 'too_many_attempts' : 'invalid' };
   }
-  await record.update({ consumed_at: new Date() });
-  return { ok: true, target };
+  return (await consume(record)) ? { ok: true, target } : { ok: false, reason: 'invalid' };
 };
 
 module.exports = { issueCode, verifyCode, MAX_ATTEMPTS };

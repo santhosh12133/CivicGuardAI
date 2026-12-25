@@ -54,6 +54,9 @@ const options = {
   dialect: 'postgres',
   logging: false,
   dialectOptions,
+  // Connections per API instance. Keep (instances x this) below the database's
+  // limit, with room for scripts and backups.
+  pool: { max: Number.parseInt(process.env.DB_POOL_MAX || '', 10) || 10, min: 0, idle: 10_000, acquire: 30_000 },
 };
 
 const sequelize = databaseUrl

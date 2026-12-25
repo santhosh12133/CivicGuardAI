@@ -1,16 +1,4 @@
-const { imageHash } = require('image-hash');
-
-/**
- * Compute perceptual hash (pHash) for an image file.
- * Uses a 8x8 grid for 64-bit hash, which is standard for pHash.
- * JPEG, PNG and WebP are supported; other formats reject.
- *
- * Hashes are stored and compared for years: 8 bits per row (64 in all) and the
- * quick algorithm (false) must not change.
- * @param {string} imagePath - Path to the image file
- * @returns {Promise<string>} - Hex string representation of the hash
- */
-const computePHash = (imagePath) => imageHash(imagePath, 8, false);
+// Comparing perceptual hashes. They are computed in services/photoProcessing.js.
 
 /**
  * Calculate Hamming distance between two hashes.
@@ -59,7 +47,6 @@ function calculateSimilarity(hash1, hash2) {
 }
 
 module.exports = {
-  computePHash,
   hammingDistance,
   calculateSimilarity,
 };

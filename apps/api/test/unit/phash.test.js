@@ -2,10 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
 const {
-  computePHash,
   hammingDistance,
   calculateSimilarity,
 } = require('../../src/utils/phash');
+const { computePHash } = require('../../src/services/photoProcessing');
 
 const fixture = (name) => path.join(__dirname, '..', 'fixtures', name);
 

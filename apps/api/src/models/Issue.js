@@ -100,6 +100,18 @@ const Issue = sequelize.define(
       type: DataTypes.UUID,
       allowNull: true,
     },
+    // Made up by the app for each report it sends, so sending the same report
+    // again after a lost reply returns the first one (unique per reporter).
+    client_ref: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
+    // How many other citizens said "I see this too" (rows in issue_supports).
+    support_count: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
+    },
     status: {
       type: DataTypes.ENUM(...statuses),
       allowNull: false,
