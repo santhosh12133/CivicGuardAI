@@ -48,6 +48,26 @@ export const PRIORITIES = [
 ];
 export const priorityOf = (id) => PRIORITIES.find((p) => p.id === id) || PRIORITIES[1];
 
+// How far a report's evidence was confirmed. "Verified" is only for photos whose
+// own date and GPS were checked, or reports a staff member has looked at.
+export const evidenceBadge = (issue) => {
+  if (issue.needs_review) return { label: "Needs review", color: "error" };
+  if (issue.reviewed_at) return { label: "Reviewed", color: "success" };
+  if (!issue.evidence) return { label: "Not recorded", color: "default" };
+  if (issue.evidence.location === "photo") return { label: "Verified", color: "success" };
+  return { label: "Location unconfirmed", color: "warning" };
+};
+
+// review_reasons from the API (apps/api/src/services/evidence.js).
+export const REVIEW_REASONS = {
+  no_photo: "No photo was attached.",
+  remote_photo: "The photo is a web link, so its date and location can't be checked.",
+  time_zone_missing: "The photo has no time zone, so its age is only approximate.",
+  similar_photo: "The photo is very similar to one in another report.",
+  duplicate_check_failed: "The photo could not be compared with other reports.",
+  flagged_by_staff: "A staff member asked for another look.",
+};
+
 // Calendar date in the browser's time zone, as YYYY-MM-DD.
 export const localDate = (date = new Date()) => {
   const offset = date.getTimezoneOffset() * 60000;

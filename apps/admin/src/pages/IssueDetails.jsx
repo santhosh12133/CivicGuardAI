@@ -18,8 +18,9 @@ import {
 import BackIcon from "@mui/icons-material/ArrowBack";
 import UploadIcon from "@mui/icons-material/CloudUpload";
 import { issuesAPI } from "../api/api";
-import { useCategories, categoryLabel, STATUS_COLORS, STATUSES, PRIORITIES, priorityOf, formatDay, currentUser } from "../categories";
+import { useCategories, categoryLabel, STATUS_COLORS, STATUSES, PRIORITIES, priorityOf, formatDay, currentUser, evidenceBadge } from "../categories";
 import IssueMap from "../components/IssueMap";
+import EvidenceCard from "../components/EvidenceCard";
 
 const Field = ({ label, children }) => (
   <Box sx={{ mb: 2.5 }}>
@@ -137,8 +138,7 @@ const TriageCard = ({ issue, onSaved, onError }) => {
   );
 };
 
-const IssueDetails = () => {
-  const { id } = useParams();
+const IssueDetails = ({ id }) => {
   const navigate = useNavigate();
   const categories = useCategories();
   const [issue, setIssue] = useState(null);
@@ -158,6 +158,16 @@ const IssueDetails = () => {
     setCategory(data.category || "other");
   };
 
+  const showSaved = (data, message) => {
+    applyIssue(data);
+    setError("");
+    setSaved(message);
+  };
+  const showError = (message) => {
+    setSaved("");
+    setError(message);
+  };
+
   const fetchIssue = async () => {
     try {
       setLoading(true);
@@ -170,7 +180,7 @@ const IssueDetails = () => {
     }
   };
 
-  // Reload when the route's issue id changes; fetchIssue only uses state setters.
+  // fetchIssue only uses state setters.
   useEffect(() => {
     fetchIssue();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -264,8 +274,7 @@ const IssueDetails = () => {
 
       {issue.needs_review && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          <strong>This issue requires manual review.</strong> The photo could not be fully verified (missing
-          metadata, no timezone, or very similar to an earlier report). Check the image and location before acting.
+          <strong>Check the evidence before acting.</strong> The Evidence card says what could not be confirmed.
         </Alert>
       )}
 
@@ -280,8 +289,8 @@ const IssueDetails = () => {
               <Chip label={issue.status} color={STATUS_COLORS[issue.status] || "default"} />
               <Chip label={categoryLabel(categories, issue.category)} variant="outlined" />
               <Chip
-                label={issue.needs_review ? "Needs Manual Review" : "Verified"}
-                color={issue.needs_review ? "error" : "success"}
+                label={evidenceBadge(issue).label}
+                color={evidenceBadge(issue).color}
                 variant={issue.needs_review ? "filled" : "outlined"}
               />
               {issue.priority && issue.priority !== "normal" && (
@@ -342,18 +351,8 @@ const IssueDetails = () => {
         </Card>
 
         <Stack spacing={2}>
-          <TriageCard
-            issue={issue}
-            onSaved={(data, message) => {
-              applyIssue(data);
-              setError("");
-              setSaved(message);
-            }}
-            onError={(message) => {
-              setSaved("");
-              setError(message);
-            }}
-          />
+          <EvidenceCard issue={issue} onSaved={showSaved} onError={showError} />
+          <TriageCard issue={issue} onSaved={showSaved} onError={showError} />
           <Card>
             <CardContent>
               <Typography variant="h6" gutterBottom>Update this issue</Typography>
@@ -424,4 +423,11 @@ const IssueDetails = () => {
   );
 };
 
-export default IssueDetails;
+// Keyed by id: opening a possible duplicate starts fresh, so a note or photo
+// prepared for one issue can't be saved to another.
+const IssueDetailsPage = () => {
+  const { id } = useParams();
+  return <IssueDetails key={id} id={id} />;
+};
+
+export default IssueDetailsPage;

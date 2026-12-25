@@ -182,6 +182,60 @@ test('the issue list shows category and reporter, and filters and searches', asy
   await expect(rows(page)).toHaveCount(2);
 });
 
+test('staff see why a report needs review and can clear or restore the flag', async ({ page }) => {
+  await login(page, seed.admin.email, seed.admin.password);
+  await page.goto(`/issue/${seed.issues.streetlight}`);
+  const evidence = page.getByRole('region', { name: 'Evidence' });
+  await expect(evidence.getByRole('list', { name: 'Why it needs review' })).toContainText('The photo is a web link');
+
+  await evidence.getByRole('button', { name: 'Mark as reviewed' }).click();
+  await expect(page.getByText('Marked as reviewed.')).toBeVisible();
+  await expect(evidence).toContainText('Reviewed by');
+  await expect(evidence).toContainText('E2E Admin');
+  await expect(page.getByText('Check the evidence before acting.')).toHaveCount(0);
+
+  await page.goto('/issues?review=1');
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText('Garbage pile on 5th Cross');
+
+  await page.goto(`/issue/${seed.issues.streetlight}`);
+  await evidence.getByRole('button', { name: 'Send back for review' }).click();
+  await expect(evidence).toContainText('A staff member asked for another look.');
+});
+
+test('the issue page shows what the photo proved and links to possible duplicates', async ({ page }) => {
+  await login(page, seed.admin.email, seed.admin.password);
+  const api = async (method, url, who, data) => {
+    const login = await page.request.post(`${seed.api}/api/auth/login`, { data: { email: who.email, password: who.password } });
+    return page.request.fetch(`${seed.api}${url}`, {
+      method,
+      headers: { Authorization: `Bearer ${(await login.json()).token}` },
+      ...(data && { data }),
+    });
+  };
+  // About 20 m from the pothole, reported by someone else and without a photo.
+  const created = await api('POST', '/api/issues', seed.ravi, {
+    title: 'Big hole near the signal', description: 'Same place?', category: 'pothole', latitude: 12.97178, longitude: 77.5946,
+  });
+  const duplicate = await created.json();
+
+  await page.goto(`/issue/${seed.issues.pothole}`);
+  const evidence = page.getByRole('region', { name: 'Evidence' });
+  await expect(evidence).toContainText('Verified');
+  await expect(evidence).toContainText('Photo GPS is 0 m from the reported spot');
+  await expect(evidence).toContainText('20 m away');
+
+  // A note written for one issue must not follow you to the next.
+  await page.getByLabel('Note for the citizen (optional)').fill('For the first issue only');
+  await evidence.getByRole('link', { name: 'Big hole near the signal' }).click();
+  await expect(page.getByRole('heading', { name: 'Big hole near the signal' })).toBeVisible();
+  await expect(evidence).toContainText('No photo was attached.');
+  await expect(evidence.getByRole('link', { name: 'Deep pothole on MG Road' })).toBeVisible();
+  await expect(page.getByLabel('Note for the citizen (optional)')).toHaveValue('');
+
+  expect((await api('DELETE', `/api/issues/${duplicate.id}`, seed.admin)).status()).toBe(204);
+});
+
 test('refreshing a deep link keeps the page (single-page app routing)', async ({ page }) => {
   await login(page, seed.admin.email, seed.admin.password);
   await page.goto(`/issue/${seed.issues.pothole}`);

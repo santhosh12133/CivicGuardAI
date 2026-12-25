@@ -18,7 +18,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { issuesAPI } from "../api/api";
-import { useCategories, categoryLabel, STATUS_COLORS, STATUSES, PRIORITIES, priorityOf, formatDay, currentUser } from "../categories";
+import { useCategories, categoryLabel, STATUS_COLORS, STATUSES, PRIORITIES, priorityOf, formatDay, currentUser, evidenceBadge } from "../categories";
 
 const formatDate = (value) => {
   if (!value) return "";
@@ -160,7 +160,7 @@ const Dashboard = () => {
       width: 160,
       valueGetter: (value) => value?.name || "",
       renderCell: (params) =>
-        params.row.assignee ? params.row.assignee.name : <Typography variant="body2" color="text.secondary">Unassigned</Typography>,
+        params.row.assignee ? params.row.assignee.name : <Typography variant="body2" color="text.secondary" sx={{ lineHeight: "inherit" }}>Unassigned</Typography>,
     },
     {
       field: "due_date",
@@ -168,7 +168,7 @@ const Dashboard = () => {
       width: 130,
       renderCell: (params) =>
         params.row.due_date ? (
-          <Typography variant="body2" color={params.row.is_overdue ? "error" : "text.primary"} sx={{ fontWeight: params.row.is_overdue ? 700 : 400 }}>
+          <Typography variant="body2" color={params.row.is_overdue ? "error" : "text.primary"} sx={{ fontWeight: params.row.is_overdue ? 700 : 400, lineHeight: "inherit" }}>
             {formatDay(params.row.due_date)}
           </Typography>
         ) : params.row.is_overdue ? (
@@ -177,14 +177,13 @@ const Dashboard = () => {
     },
     {
       field: "needs_review",
-      headerName: "Review",
-      width: 125,
-      renderCell: (params) =>
-        params.value ? (
-          <Chip label="Needs Review" color="error" size="small" variant="outlined" />
-        ) : (
-          <Chip label="Verified" color="success" size="small" variant="outlined" />
-        ),
+      headerName: "Evidence",
+      width: 195,
+      valueGetter: (_, row) => evidenceBadge(row).label,
+      renderCell: (params) => {
+        const badge = evidenceBadge(params.row);
+        return <Chip label={badge.label} color={badge.color} size="small" variant="outlined" />;
+      },
     },
     {
       field: "reporter",
@@ -196,7 +195,7 @@ const Dashboard = () => {
     {
       field: "created_at",
       headerName: "Reported",
-      width: 160,
+      width: 190,
       renderCell: (params) => formatDate(params.row.created_at || params.row.createdAt),
     },
   ];
