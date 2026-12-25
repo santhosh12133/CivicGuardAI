@@ -288,6 +288,57 @@ test('Google sign-in links to an existing account with the same email', async ()
   assert.equal((await User.findByPk(user.id)).google_id, 'google-2002');
 });
 
+test('an account registered with someone else\'s email is useless once they sign in with Google', async () => {
+  const email = 'victim@gmail.example';
+  const password = 'chosen-by-attacker';
+  const attacker = await api.request('POST', '/api/auth/register', { json: { name: 'Attacker', email, password } });
+  assert.equal(attacker.status, 201);
+
+  const params = await startGoogle('app');
+  nextIdentity = () => makeIdToken({ sub: 'google-2003', email, name: 'Victim', nonce: params.get('nonce') });
+  const { location } = await finishGoogle(params);
+  const owner = await exchange(new URL(location).searchParams.get('google_code'));
+  assert.equal(owner.status, 200);
+  assert.equal(owner.body.user.has_password, false);
+
+  const oldSession = await api.request('GET', '/api/auth/me', { token: attacker.body.token });
+  assert.equal(oldSession.status, 401);
+  assert.equal(oldSession.body.code, 'SESSION_ENDED');
+  const refreshed = await api.request('POST', '/api/auth/refresh', { json: { refreshToken: attacker.body.refreshToken } });
+  assert.equal(refreshed.status, 401);
+  assert.equal((await api.request('POST', '/api/auth/login', { json: { email, password } })).status, 401);
+
+  // The real owner is signed in and can set a password of their own.
+  const set = await api.request('POST', '/api/auth/change-password', {
+    token: owner.body.token,
+    json: { newPassword: 'chosen-by-owner' },
+  });
+  assert.equal(set.status, 200, JSON.stringify(set.body));
+  assert.equal((await api.request('POST', '/api/auth/login', { json: { email, password: 'chosen-by-owner' } })).status, 200);
+});
+
+test('later Google sign-ins keep a password the owner has set', async () => {
+  const signIn = async () => {
+    const params = await startGoogle('app');
+    nextIdentity = () => makeIdToken({ sub: 'google-2004', email: 'both@gmail.example', name: 'Both', nonce: params.get('nonce') });
+    const { location } = await finishGoogle(params);
+    return exchange(new URL(location).searchParams.get('google_code'));
+  };
+  const first = await signIn();
+  await api.request('POST', '/api/auth/change-password', { token: first.body.token, json: { newPassword: 'my-own-password' } });
+  assert.equal((await signIn()).body.user.has_password, true);
+  const login = await api.request('POST', '/api/auth/login', { json: { email: 'both@gmail.example', password: 'my-own-password' } });
+  assert.equal(login.status, 200);
+});
+
+test('linking Google to a staff account keeps the password an admin issued', async () => {
+  const { email } = await api.createUser('staff');
+  const params = await startGoogle('admin');
+  nextIdentity = () => makeIdToken({ sub: 'google-2005', email, name: 'Officer', nonce: params.get('nonce') });
+  await finishGoogle(params);
+  assert.equal((await api.request('POST', '/api/auth/login', { json: { email, password: api.PASSWORD } })).status, 200);
+});
+
 test('in the admin portal, Google sign-in works for staff and is refused for citizens', async () => {
   const staff = await api.createUser('staff');
   let params = await startGoogle('admin');

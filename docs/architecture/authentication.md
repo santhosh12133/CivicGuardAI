@@ -125,6 +125,7 @@ sequenceDiagram
 
 - The Google tokens never reach the client; the client only gets a 2-minute, single-use hand-over code.
 - Through the portal (`client=admin`), only accounts that already exist with role `staff` or `apps/admin` may sign in; others get `error=not_staff`. New Google users from the app become citizens.
+- Sign-up does not verify email addresses, so a citizen account with a password may have been registered by someone who does not own the email. The first Google sign-in for that email therefore links the account, **removes that password and ends its sessions**; the owner can set a new one from Profile. Staff and admin passwords are issued by an admin and are kept.
 - The redirect URI registered with Google must be `<PUBLIC_API_URL or API host>/api/auth/google/callback`.
 
 ## Client storage

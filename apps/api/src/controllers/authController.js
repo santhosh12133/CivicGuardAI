@@ -385,7 +385,16 @@ const googleCallback = async (req, res) => {
       user = await User.findOne({ where: { email: profile.email } });
       if (user) {
         // Google has verified this email address, so link the account.
-        await user.update({ google_id: profile.sub });
+        if (user.role === 'citizen' && user.password) {
+          // Sign-up does not verify emails, so whoever chose this password may
+          // not be the person Google just identified. Drop it and end their
+          // sessions, or they would keep access to the linked account. Staff
+          // accounts are created by an admin, so theirs is left alone.
+          await user.update({ google_id: profile.sub, password: null, failed_logins: 0, locked_until: null });
+          await sessions.revokeAllSessions(user.id);
+        } else {
+          await user.update({ google_id: profile.sub });
+        }
       } else if (state.client === 'admin') {
         return fail('not_staff');
       } else {
