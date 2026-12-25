@@ -247,7 +247,7 @@ Explained in [City records](city-records.md). Ids are integers, except where not
 
 | Table | One row per | Worth knowing |
 |---|---|---|
-| `city_imports` | File (UUID) | Counts, reasons for refused rows, and up to 5,000 of those rows |
+| `city_imports` | File (UUID) | Counts, reasons for refused rows, and up to 1,000 of those rows |
 | `city_records` | Complaint | `ref` is the city's number (unique). `reading`, `agency`, `check_reason`, `risk` are worked out; `resident_fixed`, `handed_over`, `visited_at`, `visit_result`, `decision` are what followed. No names, no phone numbers |
 | `works` | Finished work and place | Unique per job code and address |
 | `places` | School, hospital or bus stop | |

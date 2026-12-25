@@ -33,7 +33,8 @@ Admins send CSV files under **City records → Files** (`.csv`, also `.gz`; the 
 - A row with a date in the future, swapped or foreign coordinates, or no number is **refused**, counted by reason and listed for download. The other rows are kept.
 - **Names, phone numbers and other columns are never stored**, and phone numbers inside notes are removed. The helpline asks residents; CivicFix sees only the complaint number and the answer.
 - The same file again changes nothing. A newer file updates, and keeps visits and decisions.
-- Reading happens in the background, 5,000 rows at a time, so that other requests go on.
+- Reading happens in the background, 1,000 rows at a time, so that other requests go on.
+- An admin can take back a file sent by mistake. Complaints that somebody has already worked on stay.
 
 **A prediction needs positions and closing dates.** Bengaluru's public file has neither; everything else on this page works without them.
 

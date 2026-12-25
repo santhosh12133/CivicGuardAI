@@ -463,8 +463,9 @@ How it works, and what it can and cannot tell: [City records](../architecture/ci
 | Method and path | Body or parameters | Result |
 |---|---|---|
 | `POST /api/city/imports` ᴬ | `kind` (`complaints`, `works`, `answers`, `places`, `rain`) and for places `place_kind` (`school`, `hospital`, `bus_stop`) in the query; `file` as `multipart/form-data` (CSV, also gzip, at most 400 MB) | `202` and the job. It is read in the background |
-| `GET /api/city/imports`, `/:id` | | Jobs with `status` (`waiting`, `running`, `done`, `failed`), counts and `refused_reasons` |
-| `GET /api/city/imports/:id/refused.csv` | | The refused rows (up to 5,000) with line and reason |
+| `GET /api/city/imports`, `/:id` | | Jobs with `status` (`waiting`, `running`, `done`, `failed`, `removed`), counts and `refused_reasons` |
+| `GET /api/city/imports/:id/refused.csv` | | The refused rows (up to 1,000) with line and reason |
+| `DELETE /api/city/imports/:id` ᴬ | | `{ removed, kept }`. Takes back a file sent by mistake (complaints, works or places). Complaints that somebody has visited, decided about or passed on stay, and so do those in a trial |
 | `GET /api/city/summary` | | Totals, `by_reason`, wards |
 | `GET /api/city/records` | `list` (`waiting` by default, `agency`, `handled`, `all`), `reason`, `category`, `ward`, `q`, `limit`, `offset` | Closed complaints, the most telling reason first; `X-Total-Count` |
 | `GET /api/city/records.csv` | The same filters | Up to 5,000 rows as a spreadsheet. Recorded in the activity log |
@@ -474,7 +475,7 @@ How it works, and what it can and cannot tell: [City records](../architecture/ci
 | `POST /api/city/records/:id/visits` | `multipart/form-data`: `result` (`damage`, `no_damage`, `cannot_tell`, `site_not_found`), `image` (required for the first two), `note`, `photo_no`, `latitude`, `longitude`, `client_ref` | `201` and the complaint. `damage` opens an issue (`issue_id`) |
 | `POST`, `PUT /api/city/records/:id/handover`, `POST …/confirm`, `…/return` | As for issues | The complaint. A confirmed repair with a position becomes a resolved issue that is visited again |
 | `GET`, `PUT` ᴬ `/api/city/note-rules`, `POST …/try` | `{ text }`; `{ note, rules }` | The rules; how one note is read |
-| `GET`, `POST /api/city/rain` | `{ day, mm }` | Rain per day; how many visits were planned |
+| `GET`, `POST /api/city/rain` | `{ day, mm }` | Rain per day; how many visits were `planned`, and how many closed complaints are `listed` because of heavy rain |
 | `GET /api/city/wards` | `category` | Wards by the complaints to expect, with the test of the ranking |
 | `GET /api/city/contractors`, `/works` | `/works`: `latitude`, `longitude` | Scores from 100 checked repairs on; finished works near a place |
 | `GET /api/city/risk`, `POST …/learn` ᴬ | | The model's test results and monthly checks; `202` when learning starts, `503` without the helper service |
@@ -513,7 +514,7 @@ Admin only. The activity log, newest first: `limit` 1–100 (default 50), `offse
 | `repair.checked`, `repair.check_planned` | A visit is recorded, or planned by staff |
 | `notice.sent`, `notice.rejected` | A notice is recorded as sent (`details` has the recipient and the text), or rejected with a reason |
 | `handover.sent`, `handover.updated`, `handover.confirmed`, `handover.returned` | Another agency gets an issue or complaint, and answers |
-| `city.file_read`, `city.exported` | A file from the city is read; the list to check is downloaded |
+| `city.file_read`, `city.file_removed`, `city.exported` | A file from the city is read, or taken back; the list to check is downloaded |
 | `city.draft_approved`, `city.draft_rejected`, `city.visited` | Someone decides about a complaint, or visits the place (in a trial without the result) |
 | `settings.note_rules`, `settings.rain`, `risk.learned` | The rules change, rain is entered, the prediction learns |
 | `trial.started`, `trial.finished` | A ward trial starts or ends |

@@ -7,6 +7,7 @@ Start with the section that matches what you want to do.
 | Document | For |
 |---|---|
 | [Product overview](product/overview.md) | What CivicFix does, for whom, and its features |
+| [Showing CivicFix](product/demo.md) | A ten-minute walk through the features with sample files |
 | [Local development](getting-started/local-development.md) | Run the API, portal and app on your machine |
 | [Project structure](getting-started/project-structure.md) | Where code lives and naming conventions |
 | [Contributing](../CONTRIBUTING.md) | Workflow, coding standards, pull requests |

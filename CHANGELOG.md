@@ -10,7 +10,7 @@ CivicFix can now work beside the city's own complaint system, from its files. Wh
 
 ### Added
 
-- **City files:** complaints, contractor works, residents' answers from the helpline, schools, hospitals, bus stops and rain as CSV. Rows with a wrong date or place are refused with the reason. Names and phone numbers are not kept.
+- **City files:** complaints, contractor works, residents' answers from the helpline, schools, hospitals, bus stops and rain as CSV. Rows with a wrong date or place are refused with the reason. Names and phone numbers are not kept. A file sent by mistake can be taken back.
 - **Closing notes are read** in English and Kannada by rules in plain text that staff can change. The words that decided are marked, and a note nobody understands goes to a person.
 - **A list of closed complaints to check**, each with its reason: a resident says it is not fixed, work still to do, another agency, likely to come back, heavy rain, no detail, or one in ten at random. With a draft to approve or reject, a warning when the same spot was repaired before, a spreadsheet, a page to print for the crew and a link for the visitor that does not say why the place was chosen.
 - **Other agencies:** an issue or a complaint is passed on with their number and stays open until they confirm the repair with a photo.
@@ -24,6 +24,7 @@ CivicFix can now work beside the city's own complaint system, from its files. Wh
 - The overview shows how long half of the reports wait until they are given to somebody.
 - **Own server:** `restore-test.sh` restores the newest backup every quarter and records the result; `hand-over-data.sh` packs all records as CSV, JPEG and text for the city.
 - **Helper service** (`apps/ai`, Python): photos and predictions. Optional; `setup-server.sh` starts it on servers with at least 3.5 GB of memory (`--helper on|off`).
+- Sample files (`npm run demo-files`) and a [walk-through](docs/product/demo.md) to show it.
 - **API:** `/api/city`, `/api/trials`, `/api/issues/:id/handover`, `/api/issues/compare-photos`; `sort=urgency`; `lang` and `decision` on notices.
 
 ### Changed

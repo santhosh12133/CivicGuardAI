@@ -32,6 +32,7 @@ Convenience wrappers; each app keeps its own `package.json` and lock file.
 | `npm run clean-photos` | Count stored photos that still have metadata (dry run). Needed once, after upgrading from a version that published photos with it |
 | `npm run clean-photos -- --apply` | Remove it, after recording what it showed in `issues.evidence`. Their size and format stay as they are. Back up the database first. With Docker Compose: `docker compose exec civicfix-api node scripts/clean-photo-metadata.js --apply` |
 | `npm run hand-over-data -- <empty folder>` | Write all records as CSV, JPEG and text ([what is in it](../operations/backup-and-recovery.md#handing-over-the-records)) |
+| `npm run demo-files -- <folder>` | Invented city files to [show CivicFix](../product/demo.md) with |
 | `npm run check:connection [-- <API URL>]` | Call `/health` and an API route on a running server and print what it finds (default `http://localhost:5000`) |
 | `npm run check:geocoding` | Try reverse geocoding a few coordinates and show cache behaviour |
 

@@ -267,7 +267,7 @@ if [ "$HELPER" = on ]; then
 else
   set_env COMPOSE_PROFILES ""
   set_env HELPER_URL ""
-  echo "Helper service: off (needs 3.5 GB of memory; this server has ${MEM_MB} MB). Faces and number plates are not hidden."
+  echo "Helper service: off (--helper on switches it on; it needs 3.5 GB of memory, this server has ${MEM_MB} MB). Faces and number plates are not hidden."
 fi
 umask 022
 COMPOSE=(docker compose)
