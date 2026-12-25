@@ -186,6 +186,12 @@ export const AuthProvider = ({ children }) => {
     await clearSession();
   };
 
+  // Resolves once the server has removed the account; then this phone forgets it.
+  const deleteAccount = async (details) => {
+    await api.delete('/api/account', { data: details });
+    await clearSession();
+  };
+
   const refreshUser = async () => {
     const { data } = await api.get('/api/auth/me');
     setUser(data.user);
@@ -220,6 +226,7 @@ export const AuthProvider = ({ children }) => {
       signInWithGoogle,
       logout,
       logoutEverywhere,
+      deleteAccount,
       refreshUser,
       changeServer,
     }),

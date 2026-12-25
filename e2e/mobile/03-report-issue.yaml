@@ -93,6 +93,13 @@ name: A citizen reports a new issue with a gallery photo
       visible: "While using the app"
     commands:
       - tapOn: "While using the app"
+# Only on a retry: the first attempt's report is close by and is offered.
+- runFlow:
+    when:
+      visible: "Is it one of these\\?"
+    commands:
+      - tapOn:
+          id: "nearby-send"
 - extendedWaitUntil:
     visible: "Flickering streetlight at park gate"
     timeout: 120000

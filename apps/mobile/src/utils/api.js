@@ -36,6 +36,22 @@ export const photoUrl = (url) => {
   return url;
 };
 
+/** The small copy of a stored photo, for lists: a few KB instead of hundreds. */
+export const thumbUrl = (url) => {
+  const full = photoUrl(url);
+  return full && full.includes("/uploads/") ? `${full}?size=thumb` : full;
+};
+
+/**
+ * An id for one report. Sending the same report again after a lost reply uses
+ * the same id, so the server can tell and doesn't save it twice.
+ */
+export const newReportId = () =>
+  "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const random = Math.floor(Math.random() * 16);
+    return (c === "x" ? random : (random % 4) + 8).toString(16);
+  });
+
 // Free hosting (e.g. Render) puts the API to sleep after 15 idle minutes and
 // the first request can take close to a minute while it wakes up. Photo
 // uploads also run EXIF and duplicate checks, so allow plenty of time.

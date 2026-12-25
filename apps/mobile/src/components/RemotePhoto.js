@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
-import { photoUrl } from '../utils/api';
+import { photoUrl, thumbUrl } from '../utils/api';
 import { Icon } from '../ui/components';
 import { colors } from '../ui/theme';
 
@@ -8,6 +8,7 @@ import { colors } from '../ui/theme';
  * A photo stored on the CivicFix server. It fades in once loaded, and if it
  * cannot be loaded it says so instead of leaving an empty box. Once loaded its
  * test ID gets a "-loaded" suffix, which the end-to-end tests wait for.
+ * `thumb` loads the small copy, for lists.
  */
 const RemotePhoto = ({
   url,
@@ -16,6 +17,7 @@ const RemotePhoto = ({
   testID,
   accessibilityLabel,
   compact,
+  thumb,
   onFailed,
 }) => {
   const [state, setState] = useState('loading');
@@ -49,7 +51,7 @@ const RemotePhoto = ({
   return (
     <View style={[styles.frame, style]}>
       <Animated.Image
-        source={{ uri: photoUrl(url) }}
+        source={{ uri: thumb ? thumbUrl(url) : photoUrl(url) }}
         style={[StyleSheet.absoluteFill, { opacity }]}
         resizeMode={resizeMode}
         accessible

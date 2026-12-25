@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Image,
   Linking,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -13,7 +14,9 @@ import { Snackbar } from 'react-native-paper';
 import MapView, { Marker } from 'react-native-maps';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import api from '../utils/api';
+import api, { newReportId } from '../utils/api';
+import RemotePhoto from '../components/RemotePhoto';
+import { supportText } from '../components/IssueCard';
 import { useAuth } from '../context/AuthContext';
 import { useCategories, CATEGORY_ICONS } from '../utils/categories';
 import {
@@ -23,9 +26,11 @@ import {
   Field,
   Icon,
   ScreenHeader,
+  StatusBadge,
   StatusBarBackdrop,
 } from '../ui/components';
 import { colors, radius, space, type } from '../ui/theme';
+import { timeAgo } from '../ui/time';
 
 // Google Maps on Android needs an API key baked into the build; rendering
 // MapView without one crashes the app. Without a key, show a link instead.
@@ -55,6 +60,89 @@ const Step = ({ number, title, hint, children }) => (
   </View>
 );
 
+/**
+ * "Is it one of these?" Reports of the same kind close by, shown before a new
+ * one is sent. Choosing one supports it; nothing is lost by saying no.
+ */
+const NearbySheet = ({ reports, busyId, error, onChoose, onSend, onClose }) => (
+  <Modal
+    visible={Boolean(reports)}
+    animationType="slide"
+    transparent
+    onRequestClose={onClose}
+    statusBarTranslucent
+  >
+    <View style={styles.sheetBackdrop}>
+      <View style={styles.sheet}>
+        <Text style={type.title}>Is it one of these?</Text>
+        <Text style={[type.body, styles.sheetIntro]}>
+          {(reports || []).some((issue) => !issue.is_mine)
+            ? 'This was already reported close to you. Supporting that report helps the city more than a second one.'
+            : 'You already reported something like this close by.'}
+        </Text>
+        <ScrollView style={styles.sheetList}>
+          {(reports || []).map((issue) => (
+            <View key={issue.id} style={styles.near}>
+              {issue.photo_url ? (
+                <RemotePhoto
+                  url={issue.photo_url}
+                  thumb
+                  compact
+                  style={styles.nearPhoto}
+                  accessibilityLabel="Photo of that report"
+                />
+              ) : null}
+              <View style={styles.nearText}>
+                <Text style={type.bodyStrong} numberOfLines={2}>
+                  {issue.title}
+                </Text>
+                <Text style={type.caption}>
+                  {[
+                    `${issue.distance_m} m away`,
+                    timeAgo(issue.created_at),
+                    issue.support_count
+                      ? supportText(issue.support_count)
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+                <View style={styles.nearFoot}>
+                  <StatusBadge status={issue.status} />
+                  <Button
+                    compact
+                    variant="secondary"
+                    title={issue.is_mine ? 'Open my report' : 'Yes, this one'}
+                    onPress={() => onChoose(issue)}
+                    loading={busyId === issue.id}
+                    disabled={Boolean(busyId)}
+                    testID="nearby-choose"
+                  />
+                </View>
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+        {error ? <Banner tone="error">{error}</Banner> : null}
+        <Button
+          title="No, send my report"
+          icon="send-outline"
+          onPress={onSend}
+          disabled={Boolean(busyId)}
+          testID="nearby-send"
+        />
+        <Button
+          variant="ghost"
+          compact
+          title="Back to the form"
+          onPress={onClose}
+          disabled={Boolean(busyId)}
+        />
+      </View>
+    </View>
+  </Modal>
+);
+
 const ReportScreen = ({ navigation }) => {
   const { token } = useAuth();
   const categories = useCategories();
@@ -68,6 +156,10 @@ const ReportScreen = ({ navigation }) => {
   const [successMessage, setSuccessMessage] = useState('');
   const [permissionError, setPermissionError] = useState('');
   const [uploadStatus, setUploadStatus] = useState('');
+  const [nearby, setNearby] = useState(null);
+  const [supporting, setSupporting] = useState(null);
+  // Stays the same when a failed report is sent again; see newReportId().
+  const reportId = useRef(newReportId());
 
   const requestLocation = async () => {
     const { status } = await Location.requestForegroundPermissionsAsync();
@@ -122,19 +214,46 @@ const ReportScreen = ({ navigation }) => {
         kind === 'gallery'
           ? await ImagePicker.launchImageLibraryAsync(options)
           : await ImagePicker.launchCameraAsync(options);
-      if (!result.canceled && result.assets?.length) setPhoto(result.assets[0]);
+      if (!result.canceled && result.assets?.length) {
+        setPhoto(result.assets[0]);
+        // Another photo makes it another report.
+        reportId.current = newReportId();
+      }
     } catch (err) {
       setError(`Could not get the photo: ${err.message}`);
     }
   };
 
-  const handleSubmit = async () => {
-    const cleanTitle = title.trim();
-    const cleanDescription = description.trim();
+  const clearForm = () => {
+    setTitle('');
+    setDescription('');
+    setCategory(null);
+    setPhoto(null);
+    setCoords(null);
+    reportId.current = newReportId();
+  };
+
+  const openIssue = (id) =>
+    setTimeout(() => navigation.navigate('IssueDetail', { issueId: id }), 500);
+
+  // Similar reports close by. If the check fails the report is simply sent.
+  const findNearby = async (at) => {
+    try {
+      const { data } = await api.get('/api/issues/nearby', {
+        params: { ...at, category, radius: 50 },
+        timeout: 15000,
+      });
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const handleSubmit = async ({ checked = false } = {}) => {
     if (!photo?.uri) return setError('Add a photo of the problem first.');
     if (!category)
       return setError('Please choose what kind of problem this is');
-    if (!cleanTitle || !cleanDescription)
+    if (!title.trim() || !description.trim())
       return setError('Add a short title and a description.');
 
     try {
@@ -144,51 +263,16 @@ const ReportScreen = ({ navigation }) => {
       const locationCoords = coords || (await requestLocation());
       setCoords(locationCoords);
 
-      const formData = new FormData();
-      formData.append('title', cleanTitle);
-      formData.append('description', cleanDescription);
-      formData.append('category', category);
-      formData.append('latitude', String(locationCoords.latitude));
-      formData.append('longitude', String(locationCoords.longitude));
-      const filename =
-        photo.fileName || photo.uri.split('/').pop() || 'issue.jpg';
-      const extension = filename.split('.').pop()?.toLowerCase();
-      const mimeType =
-        photo.mimeType ||
-        {
-          jpg: 'image/jpeg',
-          jpeg: 'image/jpeg',
-          png: 'image/png',
-          webp: 'image/webp',
-          gif: 'image/gif',
-        }[extension] ||
-        'image/jpeg';
-      formData.append('image', {
-        uri: photo.uri,
-        name: filename,
-        type: mimeType,
-      });
-
-      setUploadStatus('Sending the photo and checking it');
-      const response = await api.post('/api/issues', formData, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      const issueData = response.data;
-
-      setSuccessMessage('Report sent. You can follow it in My reports.');
-      setUploadStatus('');
-      setTitle('');
-      setDescription('');
-      setCategory(null);
-      setPhoto(null);
-      setCoords(null);
-
-      const newId = issueData?.id || issueData?.data?.id;
-      if (newId)
-        setTimeout(
-          () => navigation.navigate('IssueDetail', { issueId: newId }),
-          500
-        );
+      if (!checked) {
+        setUploadStatus('Looking for similar reports nearby');
+        const found = await findNearby(locationCoords);
+        if (found.length) {
+          setNearby(found);
+          setUploadStatus('');
+          return undefined;
+        }
+      }
+      await sendReport(locationCoords);
     } catch (err) {
       setError(err.message || 'The report could not be sent. Try again.');
       setUploadStatus('');
@@ -196,6 +280,70 @@ const ReportScreen = ({ navigation }) => {
       setLoading(false);
     }
     return undefined;
+  };
+
+  const sendReport = async (locationCoords) => {
+    const formData = new FormData();
+    formData.append('title', title.trim());
+    formData.append('description', description.trim());
+    formData.append('category', category);
+    formData.append('latitude', String(locationCoords.latitude));
+    formData.append('longitude', String(locationCoords.longitude));
+    formData.append('client_ref', reportId.current);
+    const filename =
+      photo.fileName || photo.uri.split('/').pop() || 'issue.jpg';
+    const extension = filename.split('.').pop()?.toLowerCase();
+    const mimeType =
+      photo.mimeType ||
+      {
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        png: 'image/png',
+        webp: 'image/webp',
+        gif: 'image/gif',
+      }[extension] ||
+      'image/jpeg';
+    formData.append('image', {
+      uri: photo.uri,
+      name: filename,
+      type: mimeType,
+    });
+
+    setUploadStatus('Sending the photo and checking it');
+    const response = await api.post('/api/issues', formData, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    const issueData = response.data;
+
+    setSuccessMessage('Report sent. You can follow it in My reports.');
+    setUploadStatus('');
+    clearForm();
+
+    const newId = issueData?.id || issueData?.data?.id;
+    if (newId) openIssue(newId);
+  };
+
+  const sendAnyway = () => {
+    setNearby(null);
+    handleSubmit({ checked: true });
+  };
+
+  const chooseNearby = async (issue) => {
+    try {
+      setError(null);
+      if (!issue.is_mine && !issue.supported_by_me) {
+        setSupporting(issue.id);
+        await api.post(`/api/issues/${issue.id}/support`);
+        setSuccessMessage('Thank you. You will be told when it changes.');
+      }
+      setNearby(null);
+      clearForm();
+      openIssue(issue.id);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSupporting(null);
+    }
   };
 
   return (
@@ -383,12 +531,20 @@ const ReportScreen = ({ navigation }) => {
             testID="report-submit"
             title={loading ? 'Sending' : 'Send report'}
             icon="send-outline"
-            onPress={handleSubmit}
+            onPress={() => handleSubmit()}
             loading={loading}
           />
         </View>
       </ScrollView>
       <StatusBarBackdrop />
+      <NearbySheet
+        reports={nearby}
+        busyId={supporting}
+        error={nearby ? error : null}
+        onChoose={chooseNearby}
+        onSend={sendAnyway}
+        onClose={() => setNearby(null)}
+      />
       <Snackbar
         visible={!!successMessage}
         onDismiss={() => setSuccessMessage('')}
@@ -511,6 +667,40 @@ const styles = StyleSheet.create({
   locationText: { flex: 1, gap: 2 },
   mapLink: { alignSelf: 'flex-start' },
   map: { height: 200, borderRadius: radius.md },
+
+  sheetBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15,23,42,0.45)',
+  },
+  sheet: {
+    maxHeight: '88%',
+    gap: space.md,
+    padding: space.xl,
+    paddingBottom: space.xxxl,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    backgroundColor: colors.surface,
+  },
+  sheetIntro: { color: colors.muted, marginTop: -4 },
+  sheetList: { flexGrow: 0 },
+  near: {
+    flexDirection: 'row',
+    gap: space.md,
+    paddingVertical: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.lineStrong,
+  },
+  nearPhoto: { width: 76, height: 76, borderRadius: radius.md },
+  nearText: { flex: 1, gap: 4 },
+  nearFoot: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+    marginTop: 4,
+  },
 });
 
 export default ReportScreen;

@@ -8,10 +8,9 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useRoute } from '@react-navigation/native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import api from '../utils/api';
 import RemotePhoto from '../components/RemotePhoto';
-import { placeLine } from '../components/IssueCard';
+import { placeLine, supportText } from '../components/IssueCard';
 import {
   useCategories,
   categoryLabel,
@@ -23,13 +22,13 @@ import {
   Card,
   EmptyState,
   Icon,
-  IconButton,
   ProgressTrack,
   SectionTitle,
   Skeleton,
   StatusBadge,
   Tag,
 } from '../ui/components';
+import TopBar from '../ui/TopBar';
 import { colors, radius, space, statusInfo, STATUS, type } from '../ui/theme';
 import { dateTime, shortDate } from '../ui/time';
 
@@ -68,24 +67,6 @@ const stepDates = (issue) => {
   ];
 };
 
-const TopBar = ({ onBack, title }) => {
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={[styles.topBar, { paddingTop: insets.top + space.xs }]}>
-      <IconButton
-        icon="arrow-left"
-        onPress={onBack}
-        accessibilityLabel="Back"
-        testID="detail-back"
-      />
-      <Text style={[type.heading, styles.topTitle]} numberOfLines={1}>
-        {title}
-      </Text>
-      <View style={styles.topSpacer} />
-    </View>
-  );
-};
-
 const LoadingDetail = () => (
   <View style={styles.content}>
     <Skeleton style={styles.photoSkeleton} />
@@ -103,6 +84,78 @@ const LoadingDetail = () => (
     />
   </View>
 );
+
+/**
+ * "I see this too": backs this report instead of filing the same problem again.
+ * The number changes at once and is corrected by the server's answer.
+ */
+const SupportCard = ({ issue, onChange }) => {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const supported = Boolean(issue.supported_by_me);
+  const count = issue.support_count || 0;
+  const canSupport = !issue.is_mine && issue.status !== 'Resolved';
+  if (!canSupport && !count) return null;
+
+  const toggle = async () => {
+    const before = { supported_by_me: supported, support_count: count };
+    try {
+      setSaving(true);
+      setError(null);
+      onChange({
+        supported_by_me: !supported,
+        support_count: Math.max(0, count + (supported ? -1 : 1)),
+      });
+      const { data } = await api.request({
+        method: supported ? 'delete' : 'post',
+        url: `/api/issues/${issue.id}/support`,
+      });
+      onChange(data);
+    } catch (err) {
+      onChange(before);
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card style={styles.section}>
+      <View style={styles.supportRow}>
+        <Icon
+          name="account-multiple-outline"
+          size={22}
+          color={colors.ink2}
+          style={styles.supportIcon}
+        />
+        <View style={styles.supportText}>
+          <Text style={type.bodyStrong} testID="support-count">
+            {count ? supportText(count) : 'Do you see this too?'}
+          </Text>
+          <Text style={type.caption}>
+            {issue.is_mine
+              ? 'They get the same updates as you.'
+              : supported
+                ? 'You will be told when something changes.'
+                : 'Add your support instead of reporting it again.'}
+          </Text>
+        </View>
+      </View>
+      {error ? <Banner tone="error">{error}</Banner> : null}
+      {canSupport ? (
+        <Button
+          variant={supported ? 'secondary' : 'primary'}
+          compact
+          icon={supported ? 'check' : 'hand-back-right-outline'}
+          title={supported ? 'You see this too' : 'I see this too'}
+          onPress={toggle}
+          disabled={saving}
+          testID="support-button"
+        />
+      ) : null}
+    </Card>
+  );
+};
 
 const IssueDetailScreen = ({ navigation }) => {
   const categories = useCategories();
@@ -146,7 +199,11 @@ const IssueDetailScreen = ({ navigation }) => {
   if (error && !issue) {
     return (
       <View style={styles.screen}>
-        <TopBar onBack={goBack} title="Report details" />
+        <TopBar
+          onBack={goBack}
+          title="Report details"
+          backTestID="detail-back"
+        />
         <EmptyState
           icon="alert-circle-outline"
           title="Could not load this report"
@@ -170,7 +227,11 @@ const IssueDetailScreen = ({ navigation }) => {
   if (!issue) {
     return (
       <View style={styles.screen}>
-        <TopBar onBack={goBack} title="Report details" />
+        <TopBar
+          onBack={goBack}
+          title="Report details"
+          backTestID="detail-back"
+        />
         <LoadingDetail />
       </View>
     );
@@ -182,7 +243,7 @@ const IssueDetailScreen = ({ navigation }) => {
 
   return (
     <View style={styles.screen}>
-      <TopBar onBack={goBack} title="Report details" />
+      <TopBar onBack={goBack} title="Report details" backTestID="detail-back" />
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
@@ -252,6 +313,13 @@ const IssueDetailScreen = ({ navigation }) => {
             this report.
           </Banner>
         ) : null}
+
+        <SupportCard
+          issue={issue}
+          onChange={(change) =>
+            setIssue((current) => ({ ...current, ...change }))
+          }
+        />
 
         {issue.description ? (
           <Card style={styles.section}>
@@ -342,16 +410,6 @@ const IssueDetailScreen = ({ navigation }) => {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: space.sm,
-    paddingBottom: space.xs,
-    backgroundColor: colors.background,
-  },
-  topTitle: { flex: 1, textAlign: 'center' },
-  topSpacer: { width: 40 },
-
   content: {
     padding: space.lg,
     paddingTop: space.sm,
@@ -373,6 +431,15 @@ const styles = StyleSheet.create({
   resolvedHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   resolvedCaption: { marginTop: 2, marginBottom: space.md },
   resolvedPhoto: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.md },
+
+  supportRow: {
+    flexDirection: 'row',
+    gap: space.md,
+    alignItems: 'center',
+    marginBottom: space.md,
+  },
+  supportIcon: { width: 24 },
+  supportText: { flex: 1, gap: 2 },
 
   placeRow: { flexDirection: 'row', gap: space.md, alignItems: 'center' },
   placeIcon: {

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Snackbar } from 'react-native-paper';
 import { useAuth } from '../context/AuthContext';
 import api from '../utils/api';
@@ -103,7 +103,7 @@ const ChangePassword = ({ onDone, onCancel, hasPassword }) => {
   );
 };
 
-const ProfileScreen = () => {
+const ProfileScreen = ({ navigation }) => {
   const { user, logout, logoutEverywhere, refreshUser, serverUrl } = useAuth();
   const hasPassword = user?.has_password !== false;
   const [signingOut, setSigningOut] = useState(false);
@@ -117,6 +117,21 @@ const ProfileScreen = () => {
     } catch (error) {
       setMessage(error.message);
       setSigningOut(false);
+    }
+  };
+
+  // The file is saved by the browser, through a link that works once.
+  const [preparing, setPreparing] = useState(false);
+  const downloadData = async () => {
+    if (preparing) return;
+    try {
+      setPreparing(true);
+      const { data } = await api.post('/api/account/export-link');
+      await Linking.openURL(data.url);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setPreparing(false);
     }
   };
 
@@ -183,6 +198,32 @@ const ProfileScreen = () => {
                 subtitle="Use this if you lost a phone"
                 onPress={() => run(logoutEverywhere)}
                 testID="sign-out-everywhere"
+                last
+              />
+            </View>
+          </View>
+
+          <View>
+            <SectionTitle>Your data</SectionTitle>
+            <View style={styles.group}>
+              <ListRow
+                icon="download-outline"
+                title="Download my data"
+                subtitle={
+                  preparing
+                    ? 'Preparing the file'
+                    : 'Everything CivicFix stores about you'
+                }
+                onPress={downloadData}
+                testID="download-data"
+              />
+              <ListRow
+                icon="account-remove-outline"
+                title="Delete my account"
+                subtitle="Your name is removed from your reports"
+                tone="danger"
+                onPress={() => navigation.navigate('DeleteAccount')}
+                testID="delete-account"
                 last
               />
             </View>

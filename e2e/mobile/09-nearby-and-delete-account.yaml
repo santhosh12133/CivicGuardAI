@@ -1,0 +1,156 @@
+appId: com.civicfix.app
+name: A similar report nearby is offered before sending; then the account is deleted
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- runFlow: _dismiss-system-dialogs.yaml
+- extendedWaitUntil:
+    visible: "Welcome back"
+    timeout: 150000
+- tapOn:
+    id: "go-to-signup"
+- tapOn:
+    id: "signup-name"
+- inputText: "Kiran Citizen"
+- tapOn:
+    id: "signup-email"
+- inputText: ${NEW_EMAIL}
+- tapOn:
+    id: "signup-password"
+- inputText: "kiran-password-1"
+- tapOn:
+    id: "signup-confirm"
+- inputText: "kiran-password-1"
+- hideKeyboard
+- tapOn:
+    id: "signup-submit"
+- extendedWaitUntil:
+    visible: "Hello, Kiran"
+    timeout: 60000
+- tapOn:
+    id: "tab-report"
+- extendedWaitUntil:
+    visible: "Report a problem"
+    timeout: 30000
+- tapOn:
+    id: "report-gallery"
+- runFlow:
+    when:
+      visible: "Allow.*"
+    commands:
+      - tapOn: "Allow.*"
+- extendedWaitUntil:
+    visible: "Photo taken on.*"
+    timeout: 30000
+- tapOn:
+    text: "Photo taken on.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "report-gallery"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "category-pothole"
+    direction: DOWN
+- tapOn:
+    id: "category-pothole"
+- scrollUntilVisible:
+    element:
+      id: "report-title"
+    direction: DOWN
+- tapOn:
+    id: "report-title"
+- inputText: "Big hole in the road"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "report-description"
+    direction: DOWN
+- tapOn:
+    id: "report-description"
+- inputText: "Cars are swerving around it."
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "report-submit"
+    direction: DOWN
+- tapOn:
+    id: "report-submit"
+- runFlow:
+    when:
+      visible: "While using the app"
+    commands:
+      - tapOn: "While using the app"
+# The seeded pothole is at the emulator's own position.
+- extendedWaitUntil:
+    visible: "Is it one of these\\?"
+    timeout: 60000
+- assertVisible: "Deep pothole on MG Road"
+- takeScreenshot: 09-nearby
+- tapOn:
+    id: "nearby-choose"
+- extendedWaitUntil:
+    visible:
+      id: "issue-detail"
+    timeout: 60000
+- assertVisible: "Deep pothole on MG Road"
+- scrollUntilVisible:
+    element: "You see this too"
+    direction: DOWN
+- takeScreenshot: 09-supported
+- tapOn:
+    id: "detail-back"
+# Nothing was reported in Kiran's name.
+- tapOn:
+    id: "tab-my-reports"
+- extendedWaitUntil:
+    visible: "You haven't reported anything yet."
+    timeout: 30000
+# Delete the account.
+- tapOn:
+    id: "tab-profile"
+- scrollUntilVisible:
+    element:
+      id: "delete-account"
+    direction: DOWN
+- tapOn:
+    id: "delete-account"
+- extendedWaitUntil:
+    visible: "Also delete my open reports"
+    timeout: 30000
+- takeScreenshot: 09-delete-account
+- scrollUntilVisible:
+    element:
+      id: "delete-confirm"
+    direction: DOWN
+- tapOn:
+    id: "delete-confirm"
+- inputText: "not-the-password"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "delete-submit"
+    direction: DOWN
+- tapOn:
+    id: "delete-submit"
+- extendedWaitUntil:
+    visible: "That password is not correct."
+    timeout: 30000
+- tapOn:
+    id: "delete-confirm"
+- eraseText: 40
+- inputText: "kiran-password-1"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "delete-submit"
+    direction: DOWN
+- tapOn:
+    id: "delete-submit"
+- extendedWaitUntil:
+    visible: "Welcome back"
+    timeout: 60000
+- takeScreenshot: 09-signed-out

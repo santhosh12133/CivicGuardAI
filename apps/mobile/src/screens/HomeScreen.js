@@ -1,15 +1,18 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import IssueCard from '../components/IssueCard';
+import BellButton from '../components/BellButton';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useCategories, CATEGORY_ICONS } from '../utils/categories';
@@ -27,8 +30,15 @@ import { colors, radius, space, STATUS, type } from '../ui/theme';
 
 const STATUS_FILTERS = ['All', 'Open', 'In Progress', 'Resolved'];
 
-const newestFirst = (a, b) =>
-  new Date(b.created_at || b.createdAt) - new Date(a.created_at || a.createdAt);
+const PAGE = 20;
+// The most the server gives in one answer.
+const MAX_PAGE = 100;
+
+const SORTS = [
+  { id: 'newest', label: 'Newest first' },
+  { id: 'oldest', label: 'Oldest first' },
+  { id: 'supported', label: 'Most supported' },
+];
 
 /** A filter pill; selected pills are filled. */
 const Pill = ({ label, count, icon, selected, onPress, testID, dot }) => (
@@ -78,38 +88,134 @@ const LoadingList = () => (
   </View>
 );
 
+const reportsMade = (count) =>
+  count === undefined
+    ? 'Reports you have made'
+    : `${count} report${count === 1 ? '' : 's'} you have made`;
+
 // Lists all reports, or with `mine` only the signed-in citizen's own
 // ("My reports" tab).
 const HomeScreen = ({ navigation, mine = false }) => {
   const { user } = useAuth();
   const categories = useCategories();
   const [issues, setIssues] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState(null);
+  const [made, setMade] = useState(undefined);
   const [loaded, setLoaded] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const [statusFilter, setStatusFilter] = useState('All');
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [oldestFirst, setOldestFirst] = useState(false);
+  const [sort, setSort] = useState(SORTS[0]);
+  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
 
-  const fetchIssues = useCallback(async () => {
+  // Search once typing pauses, not on every letter.
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 350);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // Answers can arrive out of order; only the latest request may fill the list.
+  const latest = useRef(0);
+  const shown = useRef(0);
+  useEffect(() => {
+    shown.current = issues.length;
+  }, [issues]);
+
+  const params = useCallback(
+    () => ({
+      ...(mine && { mine: 'true' }),
+      ...(categoryFilter !== 'all' && { category: categoryFilter }),
+      ...(query && { q: query }),
+    }),
+    [mine, categoryFilter, query]
+  );
+  const listParams = useCallback(
+    () => ({
+      ...params(),
+      ...(statusFilter !== 'All' && { status: statusFilter }),
+      sort: sort.id,
+    }),
+    [params, statusFilter, sort]
+  );
+
+  const unfiltered =
+    statusFilter === 'All' && categoryFilter === 'all' && !query;
+
+  // Loads the list from the top. `keep` asks for as many as are shown now, so
+  // that coming back from a report doesn't lose the place in the list.
+  const fetchIssues = useCallback(
+    async ({ keep = false } = {}) => {
+      latest.current += 1;
+      const request = latest.current;
+      const limit = keep
+        ? Math.min(MAX_PAGE, Math.max(PAGE, shown.current))
+        : PAGE;
+      try {
+        setError(null);
+        // The numbers on the status buttons are nice to have: without them the
+        // list still works.
+        api
+          .get('/api/issues/counts', { params: params() })
+          .then(({ data }) => {
+            if (request === latest.current) setCounts(data);
+          })
+          .catch(() => {});
+        const { data, headers } = await api.get('/api/issues', {
+          params: { ...listParams(), limit },
+        });
+        if (request !== latest.current) return;
+        const list = Array.isArray(data) ? data : [];
+        setIssues(list);
+        const matching = Number(headers['x-total-count'] || list.length);
+        setTotal(matching);
+        // The heading of "My reports" is about all of them, whatever the filters.
+        if (unfiltered) setMade(matching);
+      } catch (err) {
+        if (request === latest.current) setError(err.message);
+      } finally {
+        if (request === latest.current) {
+          setLoaded(true);
+          setRefreshing(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [params, listParams, unfiltered]
+  );
+
+  const loadMore = async () => {
+    if (loadingMore || !loaded || error || issues.length >= total) return;
+    const request = latest.current;
     try {
-      setError(null);
+      setLoadingMore(true);
       const { data } = await api.get('/api/issues', {
-        params: mine ? { mine: 'true' } : {},
+        params: { ...listParams(), limit: PAGE, offset: issues.length },
       });
-      setIssues(Array.isArray(data) ? data : []);
-    } catch (err) {
-      setError(err.message);
+      if (request !== latest.current) return;
+      // A report added meanwhile moves the others along by one: skip repeats.
+      const seen = new Set(issues.map((issue) => issue.id));
+      const more = data.filter((issue) => !seen.has(issue.id));
+      setIssues([...issues, ...more]);
+      if (!data.length) setTotal(issues.length);
+    } catch {
+      // Scrolling again retries.
     } finally {
-      setLoaded(true);
-      setRefreshing(false);
+      if (request === latest.current) setLoadingMore(false);
     }
-  }, [mine]);
+  };
 
-  // Reload whenever the tab is shown, so new reports and status changes appear.
+  // Reload whenever the tab is shown, so new reports and status changes
+  // appear, and whenever a filter changes.
+  const lastFetch = useRef(null);
   useFocusEffect(
     useCallback(() => {
-      fetchIssues();
+      const keep = lastFetch.current === fetchIssues;
+      lastFetch.current = fetchIssues;
+      fetchIssues({ keep });
     }, [fetchIssues])
   );
 
@@ -118,26 +224,15 @@ const HomeScreen = ({ navigation, mine = false }) => {
     fetchIssues();
   };
 
-  const counts = useMemo(() => {
-    const byStatus = { All: issues.length };
-    issues.forEach((issue) => {
-      byStatus[issue.status] = (byStatus[issue.status] || 0) + 1;
-    });
-    return byStatus;
-  }, [issues]);
+  const countFor = (status) =>
+    counts
+      ? status === 'All'
+        ? counts.total
+        : counts.byStatus[status] || 0
+      : undefined;
 
-  const visible = useMemo(() => {
-    const filtered = issues.filter(
-      (issue) =>
-        (statusFilter === 'All' || issue.status === statusFilter) &&
-        (categoryFilter === 'all' ||
-          (issue.category || 'other') === categoryFilter)
-    );
-    const sorted = [...filtered].sort(newestFirst);
-    return oldestFirst ? sorted.reverse() : sorted;
-  }, [issues, statusFilter, categoryFilter, oldestFirst]);
-
-  const filtering = statusFilter !== 'All' || categoryFilter !== 'all';
+  const filtering = !unfiltered;
+  const visible = issues;
   const firstName = user?.name?.split(' ')[0] || 'there';
 
   const header = (
@@ -147,22 +242,53 @@ const HomeScreen = ({ navigation, mine = false }) => {
         subtitle={
           mine
             ? loaded
-              ? `${issues.length} report${issues.length === 1 ? '' : 's'} you have made`
+              ? reportsMade(made)
               : 'Reports you have made'
             : 'Problems reported in your community'
         }
         right={
           mine ? null : (
-            <Pressable
-              onPress={() => navigation.navigate('Profile')}
-              accessibilityLabel="Your profile"
-              hitSlop={6}
-            >
-              <Avatar name={user?.name} size={42} />
-            </Pressable>
+            <View style={styles.headerButtons}>
+              <BellButton />
+              <Pressable
+                onPress={() => navigation.navigate('Profile')}
+                accessibilityLabel="Your profile"
+                hitSlop={6}
+              >
+                <Avatar name={user?.name} size={42} />
+              </Pressable>
+            </View>
           )
         }
       />
+
+      {mine ? null : (
+        <View style={styles.search}>
+          <Icon name="magnify" size={20} color={colors.muted} />
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search by street or problem"
+            placeholderTextColor={colors.muted}
+            style={styles.searchInput}
+            returnKeyType="search"
+            maxLength={100}
+            accessibilityLabel="Search reports"
+            testID="search"
+          />
+          {search ? (
+            <Pressable
+              onPress={() => setSearch('')}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              testID="search-clear"
+            >
+              <Icon name="close-circle" size={18} color={colors.faint} />
+            </Pressable>
+          ) : null}
+        </View>
+      )}
 
       <ScrollView
         horizontal
@@ -173,7 +299,7 @@ const HomeScreen = ({ navigation, mine = false }) => {
           <Pill
             key={status}
             label={status === 'All' ? 'All' : STATUS[status].label}
-            count={counts[status] || 0}
+            count={countFor(status)}
             dot={status === 'All' ? null : STATUS[status].color}
             selected={statusFilter === status}
             onPress={() => setStatusFilter(status)}
@@ -208,19 +334,19 @@ const HomeScreen = ({ navigation, mine = false }) => {
       {loaded && !error && visible.length ? (
         <View style={styles.resultsRow}>
           <Text style={type.caption}>
-            {visible.length} {visible.length === 1 ? 'report' : 'reports'}
+            {total} {total === 1 ? 'report' : 'reports'}
           </Text>
           <Pressable
-            onPress={() => setOldestFirst(!oldestFirst)}
+            onPress={() =>
+              setSort(SORTS[(SORTS.indexOf(sort) + 1) % SORTS.length])
+            }
             style={styles.sort}
             hitSlop={8}
             accessibilityRole="button"
             testID="sort-toggle"
           >
             <Icon name="swap-vertical" size={16} color={colors.ink2} />
-            <Text style={styles.sortText}>
-              {oldestFirst ? 'Oldest first' : 'Newest first'}
-            </Text>
+            <Text style={styles.sortText}>{sort.label}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -246,7 +372,11 @@ const HomeScreen = ({ navigation, mine = false }) => {
     <EmptyState
       icon="filter-variant-remove"
       title="No reports match these filters"
-      body="Try another status or category."
+      body={
+        query
+          ? 'Try fewer or different words, or clear the filters.'
+          : 'Try another status or category.'
+      }
       action={
         <Button
           variant="secondary"
@@ -254,6 +384,8 @@ const HomeScreen = ({ navigation, mine = false }) => {
           onPress={() => {
             setStatusFilter('All');
             setCategoryFilter('all');
+            setSearch('');
+            setQuery('');
           }}
         />
       }
@@ -296,6 +428,14 @@ const HomeScreen = ({ navigation, mine = false }) => {
         )}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
+        ListFooterComponent={
+          loadingMore ? (
+            <ActivityIndicator color={colors.brand} style={styles.more} />
+          ) : null
+        }
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.6}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.list}
         refreshControl={
           <RefreshControl
@@ -315,6 +455,23 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   list: { paddingBottom: space.xxl },
   cardWrap: { paddingHorizontal: space.lg },
+  more: { paddingVertical: space.lg },
+
+  headerButtons: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    height: 46,
+    marginHorizontal: space.lg,
+    marginBottom: space.md,
+    paddingHorizontal: space.md + 2,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  searchInput: { flex: 1, fontSize: 15, color: colors.ink, paddingVertical: 0 },
 
   pillRow: { paddingHorizontal: space.lg, gap: space.sm, paddingTop: space.xs },
   categoryRow: { paddingTop: space.sm + 2 },

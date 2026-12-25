@@ -14,7 +14,10 @@ import HomeScreen, { MyReportsScreen } from '../screens/HomeScreen';
 import ReportScreen from '../screens/ReportScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import IssueDetailScreen from '../screens/IssueDetailScreen';
+import NotificationsScreen from '../screens/NotificationsScreen';
+import DeleteAccountScreen from '../screens/DeleteAccountScreen';
 import { useAuth } from '../context/AuthContext';
+import { NotificationsProvider } from '../context/NotificationsContext';
 import { Logo } from '../ui/components';
 import { colors, navigationTheme } from '../ui/theme';
 
@@ -95,14 +98,18 @@ const MainTabs = () => {
 };
 
 const SignedInNavigator = () => (
-  <Stack.Navigator screenOptions={stackOptions}>
-    <Stack.Screen
-      name="HomeTab"
-      component={MainTabs}
-      options={{ animation: 'fade' }}
-    />
-    <Stack.Screen name="IssueDetail" component={IssueDetailScreen} />
-  </Stack.Navigator>
+  <NotificationsProvider>
+    <Stack.Navigator screenOptions={stackOptions}>
+      <Stack.Screen
+        name="HomeTab"
+        component={MainTabs}
+        options={{ animation: 'fade' }}
+      />
+      <Stack.Screen name="IssueDetail" component={IssueDetailScreen} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} />
+      <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
+    </Stack.Navigator>
+  </NotificationsProvider>
 );
 
 // Without a server address (a build made before the server existed) the app

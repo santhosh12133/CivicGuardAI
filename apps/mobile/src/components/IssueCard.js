@@ -20,6 +20,9 @@ export const placeLine = (issue) =>
   issue.address ||
   `${Number(issue.latitude).toFixed(4)}, ${Number(issue.longitude).toFixed(4)}`;
 
+export const supportText = (count) =>
+  count === 1 ? '1 more person sees this' : `${count} more people see this`;
+
 const IssueCard = ({ issue, onPress }) => {
   const categories = useCategories();
   // A resolved issue shows the city team's photo of the fix.
@@ -44,6 +47,7 @@ const IssueCard = ({ issue, onPress }) => {
             url={photo}
             style={styles.photo}
             compact
+            thumb
             onFailed={() => setPhotoFailed(true)}
             accessibilityLabel={
               showsFix
@@ -85,6 +89,11 @@ const IssueCard = ({ issue, onPress }) => {
           {issue.is_mine ? (
             <Tag tone="brand" icon="account-outline">
               Your report
+            </Tag>
+          ) : null}
+          {issue.support_count > 0 ? (
+            <Tag icon="account-multiple-outline">
+              {supportText(issue.support_count)}
             </Tag>
           ) : null}
         </View>
