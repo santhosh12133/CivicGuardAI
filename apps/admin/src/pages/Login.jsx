@@ -10,7 +10,7 @@ import {
   Link,
 } from "@mui/material";
 import GoogleIcon from "@mui/icons-material/Google";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { adminAuth, session } from "../api/api";
 import Logo from "../components/Logo";
 import { STATUS_HEX } from "../theme/theme";
@@ -210,6 +210,7 @@ const ForgotPassword = ({ initialEmail, onDone }) => {
 
 const Login = () => {
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [loading, setLoading] = useState(false);
@@ -224,7 +225,7 @@ const Login = () => {
       throw new Error("This portal is restricted to staff and admin accounts.");
     }
     session.save(data);
-    navigate("/", { replace: true });
+    navigate(state?.from || "/", { replace: true }); // back to the link they opened
   };
 
   useEffect(() => {

@@ -15,10 +15,25 @@ const KINDS = [
   { id: "rain", label: "Rain", needs: "Columns: date, rain in mm." },
 ];
 const NAMES = { complaints: "Complaints", works: "Contractor works", answers: "Residents' answers", places: "Places", rain: "Rain" };
-const STATUS = { waiting: { label: "Waiting" }, running: { label: "Reading", color: "info" }, done: { label: "Done", color: "success" }, failed: { label: "Not read", color: "error" } };
+const STATUS = { waiting: { label: "Waiting" }, running: { label: "Reading", color: "info" }, done: { label: "Done", color: "success" }, failed: { label: "Not read", color: "error" }, removed: { label: "Taken back" } };
+const CAN_GO = ["complaints", "works", "places"];
 
-const ImportRow = ({ job }) => {
+const ImportRow = ({ job, isAdmin, onRemoved }) => {
   const [problem, setProblem] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    try {
+      setBusy(true);
+      const { removed, kept } = await cityAPI.removeImport(job.id);
+      onRemoved(`${count(removed, "row")} of ${job.filename} removed.${kept ? ` ${count(kept, "row")} stay, because somebody has worked on them.` : ""}`);
+    } catch (err) {
+      setProblem(errorText(err, "Could not take the file back"));
+    } finally {
+      setBusy(false);
+      setAsking(false);
+    }
+  };
   const download = async () => {
     try {
       saveFile(await cityAPI.refusedRows(job.id), `refused-rows-${job.filename.replace(/\.[^.]*$/, "").replace(/[^\w-]+/g, "-")}.csv`);
@@ -49,6 +64,13 @@ const ImportRow = ({ job }) => {
         </Box>
       )}
       {job.columns_ignored.length > 0 && <Typography variant="caption" color="text.secondary" component="p">Columns not read: {job.columns_ignored.join(", ")}</Typography>}
+      {isAdmin && ["done", "failed"].includes(job.status) && job.added + job.updated > 0 && CAN_GO.includes(job.kind) && !asking && <Button size="small" color="error" onClick={() => setAsking(true)}>Take this file back</Button>}
+      {asking && (
+        <Alert severity="warning" sx={{ mt: 1 }} action={<Button color="inherit" size="small" onClick={() => setAsking(false)} disabled={busy}>Keep it</Button>}>
+          Its rows are deleted, also those an earlier file had before. What somebody has visited, decided or passed on stays.{" "}
+          <Button color="error" size="small" onClick={remove} disabled={busy}>{busy ? "Deleting" : "Delete the rows"}</Button>
+        </Alert>
+      )}
       {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}
     </Paper>
   );
@@ -60,6 +82,7 @@ const Files = ({ isAdmin, refresh }) => {
   const [jobs, setJobs] = useState(null);
   const [sent, setSent] = useState(null);
   const [error, setError] = useState("");
+  const [done, setDone] = useState("");
   const input = useRef(null);
   const kind = KINDS.find((item) => item.id === chosen);
 
@@ -76,6 +99,7 @@ const Files = ({ isAdmin, refresh }) => {
     try {
       setSent(0);
       setError("");
+      setDone("");
       await cityAPI.upload({ kind: kind.kind || kind.id, placeKind: kind.kind ? kind.id : null, file, onProgress: setSent });
       await load();
     } catch (err) {
@@ -104,9 +128,10 @@ const Files = ({ isAdmin, refresh }) => {
         </Paper>
       ) : <Alert severity="info">Admins add the city&apos;s files here.</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
+      {done && <Alert severity="success">{done}</Alert>}
       {jobs?.length === 0 && <Typography color="text.secondary">No files yet.</Typography>}
       <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }} aria-label="Files">
-        {jobs?.map((job) => <ImportRow key={job.id} job={job} />)}
+        {jobs?.map((job) => <ImportRow key={job.id} job={job} isAdmin={isAdmin} onRemoved={(message) => { setDone(message); load(); refresh(); }} />)}
       </Stack>
     </Stack>
   );

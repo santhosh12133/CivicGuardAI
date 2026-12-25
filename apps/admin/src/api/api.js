@@ -282,6 +282,7 @@ export const cityAPI = {
       })
     ).data;
   },
+  removeImport: async (id) => (await api.delete(`/city/imports/${id}`)).data,
   refusedRows: async (id) => (await api.get(`/city/imports/${id}/refused.csv`, { responseType: "blob" })).data,
   wards: async (category) => (await api.get("/city/wards", { params: category ? { category } : {} })).data,
   contractors: async () => (await api.get("/city/contractors")).data,

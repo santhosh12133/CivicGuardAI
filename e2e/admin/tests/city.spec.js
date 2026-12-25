@@ -138,6 +138,7 @@ test('a visit finds the damage: an issue opens, goes to the agency and closes wi
   await dialog.getByRole('link', { name: 'Open issue' }).click();
 
   await expect(page.getByText('Pothole: the repair did not hold').first()).toBeVisible();
+  await expect(page.getByText('Staff, after a visit: E2E Admin')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Repair' })).toContainText('Repair');
   const card = page.getByRole('region', { name: 'Another agency' });
   await card.getByRole('button', { name: 'Pass to another agency' }).click();
@@ -270,8 +271,10 @@ test('a resident says no: the complaint is on top, on paper, and passed on witho
   // Whoever opens it is asked to sign in, sees the place, and no reason.
   const phone = await browser.newContext({ viewport: PHONE, permissions: ['geolocation'], geolocation: { latitude: 12.93, longitude: 77.68, accuracy: 5 }, baseURL: test.info().project.use.baseURL });
   const street = await phone.newPage();
-  await login(street, seed.admin?.email || process.env.ADMIN_EMAIL, seed.admin?.password || process.env.ADMIN_PASSWORD);
   await street.goto(link);
+  await street.getByLabel(/Email Address/).fill(seed.admin?.email || process.env.ADMIN_EMAIL);
+  await street.getByLabel(/^Password/).fill(seed.admin?.password || process.env.ADMIN_PASSWORD);
+  await street.getByRole('button', { name: 'Sign In' }).click();
   await expect(street.getByRole('heading', { name: '90000004 Main Road, Bellandur' })).toBeVisible();
   await expect(street.getByRole('main')).not.toContainText(/resident says|not fixed|note/i);
   await fitsTheScreen(street);

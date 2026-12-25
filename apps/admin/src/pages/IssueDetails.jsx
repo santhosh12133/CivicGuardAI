@@ -328,7 +328,10 @@ const IssueDetails = ({ id }) => {
                   {issue.reporter.name} · <a href={`mailto:${issue.reporter.email}`}>{issue.reporter.email}</a>
                 </Typography>
               ) : (
-                <Typography variant="body2" color="text.secondary">Unknown (older report or removed account)</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {/* Opened from a visit to one of the city's closed complaints. */}
+                  {["staff", "admin"].includes(issue.updates?.[0]?.author?.role) ? `Staff, after a visit: ${issue.updates[0].author.name}` : "Unknown (older report or removed account)"}
+                </Typography>
               )}
             </Field>
 

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Box, Button, Chip, CircularProgress, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { cityAPI, errorText } from "../../api/api";
 import { formatDay, localDate } from "../../categories";
-import { READINGS, number, percent } from "../../city";
+import { READINGS, count, number, percent } from "../../city";
 import MarkedNote from "../../components/MarkedNote";
 
 const Section = ({ title, children }) => (
@@ -80,7 +80,11 @@ const Rain = ({ refresh }) => {
     event.preventDefault();
     try {
       const saved = await cityAPI.addRain(day, Number(mm));
-      setMessage({ severity: "success", text: saved.planned ? `Saved. ${saved.planned} ${saved.planned === 1 ? "visit" : "visits"} planned to repaired roads and drains.` : saved.mm >= data.heavy_from_mm ? "Saved. No repair needs another visit because of it." : "Saved. Not enough rain to plan visits." });
+      const listed = saved.listed ? ` ${count(saved.listed, "closed complaint")} on the list to check because of heavy rain.` : "";
+      setMessage({
+        severity: "success",
+        text: saved.mm < data.heavy_from_mm ? "Saved. Not enough rain to plan visits." : `Saved. ${saved.planned ? `${count(saved.planned, "visit")} planned to repaired roads and drains.` : "No repair needs another visit because of it."}${listed}`,
+      });
       setMm("");
       load();
       refresh();

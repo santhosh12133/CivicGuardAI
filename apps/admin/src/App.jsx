@@ -53,7 +53,7 @@ const ProtectedLayout = ({ children, adminOnly = false }) => {
 
   if (!token || !hasStaffAccess) {
     clearSession();
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   }
   if (adminOnly && user.role !== "admin") {
     return <Navigate to="/" replace />;

@@ -27,6 +27,7 @@ const ACTIONS = {
   "handover.confirmed": "Agency confirmed a repair",
   "handover.returned": "Agency sent it back",
   "city.file_read": "Read a city file",
+  "city.file_removed": "Took back a city file",
   "city.exported": "Downloaded the list to check",
   "data.handed_out": "Copied all records in open formats",
   "city.draft_approved": "Approved a message",
@@ -52,6 +53,7 @@ const describe = ({ action, details }, people) => {
   if (action === "notice.sent") return `To ${details.to}`;
   if (action === "notice.rejected" || action === "city.draft_rejected") return details.reason;
   if (action.startsWith("handover.")) return [details.agency, details.reference, details.note].filter(Boolean).join(", ");
+  if (action === "city.file_removed") return `${details.removed} rows removed, ${details.kept} kept`;
   if (action === "city.exported") return `${details.rows} ${details.rows === 1 ? "complaint" : "complaints"}`;
   if (action === "data.handed_out") return `${details.photos} photos and all tables`;
   if (action === "city.file_read") return details.kind[0].toUpperCase() + details.kind.slice(1);
