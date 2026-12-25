@@ -24,13 +24,16 @@ Citizens report potholes, broken streetlights, garbage and drainage problems fro
 |---|---|
 | Sign in with email, phone number + SMS code, or Google | Queue of reports with status, category, reporter, search and filters |
 | Report an issue: photo, category, location | Change status and category, post notes, upload a resolution photo |
-| Follow **My Reports** and their timeline of updates | Overview: backlog, overdue, needs review, average time to resolve |
-| Browse all issues by category | Add staff, change roles, reset passwords (admins) |
+| See what is already reported nearby and tap **I see this too** | Assign, prioritise and set due dates; map of the city; CSV export |
+| Follow **My Reports**, their timeline and notifications | Overview: backlog, overdue, needs review, average time to resolve |
+| Browse and search all issues | Add staff, change roles, reset passwords, read the activity log (admins) |
+| Download my data, delete my account | Notified when an issue is assigned to them |
 
 **Under the hood**
 
 - **Evidence checks** — embedded capture date ≤ 24 h, photo GPS ≤ 200 m from the reporter, camera metadata required, perceptual-hash duplicate detection. Staff see what each photo proved and which reports may be the same problem; the public sees photos without their metadata ([details](docs/architecture/evidence-validation.md)).
 - **Secure sessions** — 15-minute access tokens, rotating refresh tokens with reuse detection, real sign-out and "sign out everywhere", account lockout ([details](docs/architecture/authentication.md)).
+- **Built for a whole city** — lists, search and map are paged in the database (0.1 s with 50,000 reports), photos are shrunk in native threads, a lost connection never makes a second report, and deploys finish the requests in progress ([figures](docs/architecture/overview.md#scaling-and-performance)).
 - **One-click AWS deployment** — CloudFormation + GitHub Actions with OpenID Connect: no AWS keys anywhere ([guide](docs/deployment/aws.md)).
 - **Tested end to end** — API integration tests on PostgreSQL, Playwright for the portal and Maestro on an Android emulator on every pull request.
 
@@ -46,7 +49,7 @@ flowchart LR
 
 | Part | Stack | Folder |
 |---|---|---|
-| API | Node.js 24, Express, Sequelize, ExifTool | [`apps/api/`](apps/api) |
+| API | Node.js 24, Express, Sequelize, ExifTool, sharp | [`apps/api/`](apps/api) |
 | Admin portal | React 19, Vite, MUI | [`apps/admin/`](apps/admin) |
 | Android app | Expo SDK 54, React Native 0.81, React Native Paper | [`apps/mobile/`](apps/mobile) |
 | Infrastructure | AWS CloudFormation (ECS Express Mode, RDS, CloudFront) | [`infra/aws/`](infra/aws) |

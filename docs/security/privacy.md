@@ -14,10 +14,13 @@ What personal data CivicFix collects, why, who can see it, where it goes, and ho
 | Report text, category | Citizen | The report | `issues` | **Public** |
 | Report location (coordinates, address) | Device GPS | Locate the problem | `issues.latitude/longitude/address` | **Public** |
 | Photo, without its EXIF metadata | Camera / gallery | Evidence | `photos.data` | **Public** (anyone with the URL; listed with public issues) |
+| Reports a person supports ("I see this too") | Citizen | Show how many people are affected; notify them | `issue_supports` | Only the **number** is public; the person sees their own |
+| Notifications | Generated | Tell people what changed | `notifications` | The person |
+| Who did what in the portal | Staff actions | Accountability | `audit_log` (staff name, action, issue title) | Admins |
 | Photo capture time and distance from the reported spot | Photo metadata | Evidence | `issues.evidence` | Staff, admin |
 | Who reported an issue | Session | Follow-up, accountability | `issues.user_id` | Staff, admins; the reporter |
 | Staff notes, status changes | Staff | Public accountability | `issue_updates` | **Public** (staff names shown; citizen names hidden) |
-| Device / sign-in info: IP, user agent, times | Requests | Security (sessions, investigation) | `sessions`, API logs | Operators |
+| Device / sign-in info: IP, user agent, times | Requests | Security (sessions, investigation) | `sessions` | Operators; the person, in their data file |
 | Email/SMS codes | Generated | Verification | `otp_codes` (hashes only) | Nobody |
 
 CivicFix does not use analytics, advertising or tracking SDKs, and does not sell or share data beyond the processors below.
@@ -26,7 +29,7 @@ CivicFix does not use analytics, advertising or tracking SDKs, and does not sell
 
 Issue reports are public: anyone can list issues and see their description, category, location, photos and timeline. Citizens' **identities** are not public (reporter name/email and citizen timeline-author names are only returned to staff and admins). The app should make clear that a report and its photo are public before submission.
 
-**Photos are published without their metadata.** GPS position, capture time, phone model, serial numbers and owner name are removed after the [evidence checks](../architecture/evidence-validation.md#6-metadata-is-removed-before-the-photo-is-stored) and before the photo is stored. Photos stored by versions before this still have theirs until you run `npm run clean-photos -- --apply` once ([scripts](../reference/scripts.md)). Database backups made before then still contain the originals.
+**Photos are published without their metadata.** GPS position, capture time, phone model, serial numbers and owner name do not survive: after the [evidence checks](../architecture/evidence-validation.md#6-metadata-is-removed-before-the-photo-is-stored) the photo is written again as a new, smaller picture, and only that is stored. Photos stored by versions before this still have theirs until you run `npm run clean-photos -- --apply` once ([scripts](../reference/scripts.md)). Database backups made before then still contain the originals.
 
 ## Third parties (processors)
 
@@ -45,21 +48,25 @@ Issue reports are public: anyone can list issues and see their description, cate
 | Data | Default retention | How to change |
 |---|---|---|
 | Issues, photos, timeline | Until an admin deletes the issue | Define a policy (e.g. delete resolved issues after N years) and run it as a scheduled job |
-| Accounts | Until deleted by an operator | See "Requests from individuals" |
-| Sessions | Active up to 30 days after last use; rows kept | Purge expired rows periodically |
-| One-time codes | Valid 2–15 minutes; rows kept | Purge expired rows periodically |
-| API logs (CloudWatch) | 30 days | `RetentionInDays` in `infra/aws/base.yml` |
+| Accounts | Until the person deletes theirs, or an operator does | See "Requests from individuals" |
+| Sessions | Active up to 30 days after last use; rows deleted 30 days after they end | `apps/api/src/services/maintenance.js` |
+| One-time codes | Valid 2–15 minutes; rows deleted a day later | Same file |
+| Notifications | 90 days | Same file |
+| Audit log | For good; names only staff, never the citizen who deleted an account | Define a policy and delete old rows with a scheduled job |
+| API logs (CloudWatch) | 30 days. One line per request without address, query or user | `RetentionInDays` in `infra/aws/base.yml`; `LOG_REQUESTS=false` turns request lines off |
 | Database backups | 7 days (+ final snapshot on stack deletion) | `DB_BACKUP_DAYS`; delete old snapshots in RDS |
 
 ## Requests from individuals
 
-There is no self-service account deletion yet. Operators handle requests manually:
+Citizens can do the first two themselves in the app, under **Profile**:
 
 | Request | How |
 |---|---|
-| Access: "what do you have about me?" | Look up the user by email/phone (`npm run view-users` or SQL) and export their `users` row and issues (`SELECT * FROM issues WHERE user_id = …`) |
+| Access: "what do you have about me?" | App → Profile → **Download my data**: a JSON file with everything linked to the account |
+| Deletion of an account | App → Profile → **Delete my account**. Sign-ins, notifications, supports and codes go with it. Reports stay without a name, because the city works on them; the person can choose to delete those nobody has started on or supported |
+| Deletion for someone who can't use the app | `DELETE FROM users WHERE id = …` after checking who is asking. Delete their issues first (admin portal) if the reports should go too |
+| Staff accounts | An admin changes the role to `citizen` first; then as above |
 | Correction | Update the `users` row |
-| Deletion of an account | `DELETE FROM users WHERE id = …` — sessions are deleted with it; their issues stay but are no longer linked to them (`user_id` becomes null). Delete their issues first (admin portal) if the reports should go too |
 | Deletion of a report | Admin portal → issue → Delete (removes timeline and photos) |
 
 Backups still contain deleted data until they expire (7 days by default).

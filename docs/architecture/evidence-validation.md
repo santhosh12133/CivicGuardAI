@@ -23,15 +23,16 @@ flowchart TD
   age -- ok --> gps
   flag1 --> gps{"Photo GPS vs device GPS"}
   gps -- "> 200 m apart" --> r7["400 taken N m away"]
-  gps -- "≤ 200 m" --> phash["Perceptual hash vs all stored photos"]
-  gps -- "photo has no GPS" --> dev["location: device only"] --> phash
-  phash -- "≥ 90 % similar" --> flag2["needs_review"]
-  phash --> strip["Remove all metadata from the photo"]
-  flag2 --> strip
-  strip --> geo["Look up the address"] --> save["Save issue (Open), evidence + photo"]
+  gps -- "≤ 200 m" --> encode
+  gps -- "photo has no GPS" --> dev["location: device only"] --> encode
+  encode["Write the photo again as a JPEG<br/>≤ 2048 px, plus a thumbnail, no metadata"]
+  encode -- "cannot be decoded" --> r8["400 could not be processed"]
+  encode --> phash["Perceptual hash vs all stored photos"]
+  phash -- "≥ 90 % similar" --> flag2["needs_review"] --> geo
+  phash --> geo["Look up the address"] --> save["Save issue (Open) and evidence"]
 ```
 
-Every rejection returns `400` with a `message` the app shows to the citizen, and the uploaded file is deleted from disk and from the `photos` table (`discardFileOnFailure` in `apps/api/src/middleware/upload.js`). Rejected photos are never stored or served.
+Every rejection returns `400` with a `message` the app shows to the citizen, and the photo is deleted from disk and from the `photos` table (`withUpload` in `apps/api/src/middleware/upload.js`). Rejected photos are never kept or served.
 
 ## Rules
 
@@ -62,13 +63,15 @@ Many photos have no usable GPS: gallery photos, cameras with location tags off, 
 
 ### 5. Duplicates: perceptual hash
 
-A 64-bit perceptual hash (pHash, `image-hash`) of the photo is compared with every stored hash by Hamming distance. At 90 % similarity or more the report is still saved but marked `needs_review`, so staff can check whether it repeats an existing report. If the hash can't be computed (GIF, for example) the report is saved and marked `needs_review`.
+A 64-bit perceptual hash (pHash, `image-hash`) of the photo is compared with every stored hash by Hamming distance. At 90 % similarity or more the report is still saved but marked `needs_review`, so staff can check whether it repeats an existing report. The hash is computed from a small copy, so that a large photo does not hold up other requests. If it can't be computed, the report is saved and marked `needs_review`.
 
-Staff also see **possible duplicates** on the issue page: reports with a very similar photo, whatever their status, and unresolved reports of the same category within 50 m. Two people reporting the same spot is normal, so being nearby does not flag a report.
+Staff also see **possible duplicates** on the issue page: reports with a very similar photo, whatever their status, and unresolved reports of the same category within 50 m. Two people reporting the same spot is normal, so being nearby does not flag a report. Before sending, the app shows the citizen unresolved reports of the same category within 50 m and offers **I see this too** instead of a second report.
 
 ### 6. Metadata is removed before the photo is stored
 
-Photos are public. After the checks, everything embedded in the file (GPS, capture time, phone model, serial numbers, owner name, thumbnails, motion clips) is removed, keeping only the orientation and colour profile. The pixels are not re-encoded. If this fails, the photo is refused rather than published. Resolution photos from staff are cleaned the same way. What the checks found is kept in `issues.evidence`, for staff only.
+Photos are public. After the checks the photo is decoded, turned upright and written again as a new JPEG of at most 2,048 px, with a 480 px copy for lists ([`photoProcessing.js`](../../apps/api/src/services/photoProcessing.js)). Nothing else in the original file survives: no GPS, capture time, phone model, serial numbers, owner name, embedded thumbnails or motion clips, and nothing hidden in a file that only claims to be a photo. A photo that can't be decoded is refused. Resolution photos from staff go through the same step. What the checks found is kept in `issues.evidence`, for staff only.
+
+Photos stored by versions before this keep their size and format; their thumbnails are made the first time they are asked for.
 
 ### 7. Reverse geocoding (not a check)
 
@@ -108,8 +111,8 @@ These are deliberate trade-offs or open items. They are also listed in the [thre
 | EXIF can be edited by a determined user | Metadata is not cryptographically signed | Staff review; duplicate detection; reports are tied to an account |
 | Photos **without usable GPS** pass the location check (device location is used instead) | Many gallery photos and some cameras omit GPS | Date and metadata checks still apply; staff see **Location unconfirmed** |
 | The API accepts a report with no photo at all | Backward compatibility with older clients | Flagged `needs_review`; the Android app requires a photo before it submits |
-| Duplicate search is linear in the number of issues | Simplicity | Fine for tens of thousands of issues ([scaling](overview.md#scaling-and-performance)) |
+| Duplicate search is linear in the number of issues | Simplicity | Fine for hundreds of thousands of issues ([scaling](overview.md#scaling-and-performance)) |
 
 ## Testing
 
-`apps/api/test/integration/evidence.test.js` covers each rejection with real images (`test/fixtures/`, rewritten with ExifTool per test), stripped dates, future dates, distance, rejected-file clean-up, metadata removal and duplicates. `review.test.js` covers staff review and possible duplicates. `photoDate.test.js` and `photoLocation.test.js` (unit) cover timezones and GPS formats. The Android end-to-end flow `03-report-issue` submits a real camera-stamped photo through the whole pipeline.
+`apps/api/test/integration/evidence.test.js` covers each rejection with real images (`test/fixtures/`, rewritten with ExifTool per test), stripped dates, future dates, distance, rejected-file clean-up, metadata removal and duplicates. `review.test.js` covers staff review and possible duplicates. `photoDate.test.js`, `photoLocation.test.js` and `photoProcessing.test.js` (unit) cover timezones, GPS formats and re-encoding. The Android end-to-end flow `03-report-issue` submits a real camera-stamped photo through the whole pipeline.

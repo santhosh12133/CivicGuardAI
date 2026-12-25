@@ -36,10 +36,11 @@ server.js         start-up checks, database connection, schema sync, listen
 src/app.js        middleware and routes (no listening; used by tests)
 src/routes/       URLs + input validation
 src/controllers/  request handlers
-src/services/     sessions, one-time codes, email/SMS, Google, AWS signing
-src/middleware/   auth, rate limits, uploads, errors
+src/services/     sessions, one-time codes, email/SMS, Google, AWS signing, evidence,
+                  photo processing, issue queries, notifications, audit log, clean-up
+src/middleware/   request id and log, auth, rate limits, uploads, errors
 src/models/       Sequelize models
-src/utils/        EXIF dates, pHash, geocoding, photo store
+src/utils/        EXIF dates, pHash, geocoding, photo store, CSV
 scripts/          maintenance commands
 test/             unit/, integration/, e2e/seed.js, fixtures/
 ```

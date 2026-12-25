@@ -4,8 +4,20 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-25
+
+Everything since the first test builds (1.0.0).
+
 ### Added
 
+- **"I see this too":** citizens support an existing report instead of sending it again. Before sending, the app shows unresolved reports of the same category within 50 m. Lists can be sorted by support.
+- **Notifications** under a bell in the app and the portal: a new status, note or photo on a report someone sent or supports, and issues assigned to a staff member. They are not pushed to the phone.
+- **Search, sorting and paging** in the app and the portal, done by the server. Filters and search are kept in the portal's address.
+- **Download my data** and **Delete my account** in the app.
+- **Activity log** for admins: who changed roles, priorities, assignees and due dates, reviewed evidence, deleted issues or exported the list.
+- **CSV export** of the filtered issue list.
+- **API:** `limit`, `offset`, `q`, `sort` and `unresolved` on `GET /api/issues`; `counts`, `map`, `nearby`, `export.csv` and `:id/support` under `/api/issues`; `/api/notifications`; `/api/account`; `/api/audit`; `?size=thumb` for photos; `client_ref`, so that a report sent twice is saved once.
+- A request id in every response and error, and one log line per request without address, search text or user.
 - **Admin dashboard:** refreshed design with light/dark mode and a mobile-friendly layout; Overview charts (reported vs resolved for 7/30/90 days, status, open work by priority, workload per person); a **Map** of all issues (OpenStreetMap); issue **assignment, priority and due dates** with "Assign to me", list columns, filters (me / unassigned / person, priority, overdue) and overdue highlighting.
 - **API:** `priority`, `assigned_to`, `due_date` on issues (staff-only), `GET /api/issues/assignees`, triage filters on `GET /api/issues`, and date-range statistics with a daily series on `GET /api/issues/stats`.
 - **Docker Compose deployment on Oracle Cloud** (`docker-compose.yml`, `deploy/`): `oracle-cloudshell-create.sh` creates an Always Free VM from Cloud Shell that installs itself; `setup-server.sh` runs CivicFix with its own Caddy (free HTTPS) or behind Medical Claim AI's Caddy on a shared server; daily backups; admin portal Docker image. Tested on x86_64 and arm64 in CI.
@@ -22,6 +34,11 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 
 ### Changed
 
+- Photos are written again as JPEGs of at most 2,048 px, with a small copy for lists, before they are stored. This happens outside the main thread, two at a time: a 12 MP photo used to stop the whole API for about a second, and photos above about 45 MP could not be compared with others.
+- With 50,000 reports the issue list opens in 0.1 s instead of 3.9 s and is 8 KB instead of 18.9 MB. Older app versions, which ask for everything at once, get the newest 1,000.
+- A restart or deploy finishes the requests in progress first.
+- Expired codes, ended sessions and notifications older than 90 days are deleted daily.
+- The portal loads each page's code when it is opened, and shows a message instead of a blank page if one fails.
 - "Verified" in the portal now means the photo's own date and GPS were confirmed. Photos without GPS show "Location unconfirmed".
 - Duplicate photos are compared in PostgreSQL (14 or later) instead of loading every hash into the API.
 - The address lookup runs after the evidence checks, so rejected photos are answered at once.
@@ -38,6 +55,11 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 
 ### Fixed
 
+- A report whose reply got lost on a bad connection was sent, and saved, a second time.
+- Several API instances starting together on a new database could fail.
+- A repeated query parameter caused a `500`.
+- After one failed address lookup, reports near that spot had no address for a whole day.
+- A one-time code sent twice at the same moment could be accepted twice.
 - Reports without a photo were accepted as if verified; they are now flagged for review.
 - Photos whose GPS the phone had blanked to `0,0` were rejected as thousands of kilometres away.
 - A report and its first timeline entry, or an update and its entry, can no longer be saved only in part.
@@ -57,6 +79,10 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 
 ### Security
 
+- Nothing but the picture survives from an uploaded file, and only the four accepted image formats are ever decoded.
+- The portal has a Content-Security-Policy: the browser runs only its own scripts and sends data only to the API.
+- Each account can send at most 20 reports an hour (`REPORTS_PER_HOUR`).
+- Text in the CSV export cannot run as a spreadsheet formula.
 - **Account takeover:** someone who registered with another person's email kept access after the real owner signed in with Google. The first link to a citizen account now removes the earlier password and ends its sessions.
 - **Photo privacy:** public photos no longer contain GPS, capture time, phone model, serial numbers or owner name. Run `npm run clean-photos -- --apply` once after upgrading to clean existing photos.
 - Updated API dependencies: 20 known vulnerabilities (3 critical) down to 2 moderate, both in `uuid` through Sequelize.
@@ -64,6 +90,10 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 
 ### Operational
 
+- New tables `issue_supports`, `notifications` and `audit_log`, new columns on `issues` and `photos`, and new indexes are created on start-up (`DB_SYNC=true`). Going back to the previous version works with them in place.
+- The portal must be rebuilt when the API address changes, because its security policy contains it.
+- New optional settings: `REPORTS_PER_HOUR`, `DB_POOL_MAX`, `LOG_REQUESTS`, `SHUTDOWN_TIMEOUT_MS`. The Docker image sets `MALLOC_ARENA_MAX=2`; without it the API could reach its 512 MB limit while many large photos arrive.
+- Citizens need a new APK for the new app features. Installed ones keep working.
 - New `issues` columns and an index are created on start-up (`DB_SYNC=true`, set in every deployment file here). If you turned it off, turn it on for the first start of this version.
 - If you configured Vercel or Render by hand, change the root directory to `apps/admin` (Vercel) and the Dockerfile path to `apps/api/Dockerfile` (Render; `render.yaml` is already updated).
 - New optional configuration for email, SMS and Google sign-in ([Sign-in providers](docs/deployment/sign-in-providers.md)). Existing deployments keep working without it.

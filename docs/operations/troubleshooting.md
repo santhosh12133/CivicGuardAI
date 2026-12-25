@@ -12,6 +12,9 @@ Find the symptom, check the likely causes in order. For outages follow [Incident
 | `/health` → `503` | Database unreachable | See [Database unavailable](incident-response.md#database-unavailable) |
 | `relation "…" does not exist` or `column … does not exist` | Schema not created/upgraded in production | Set `DB_SYNC=true` (the AWS and Render templates do) and restart |
 | Many `429 Too many requests` | Many users behind one IP (an office), or abuse | Raise `RATE_LIMIT_MAX` / `AUTH_RATE_LIMIT_MAX`, or block the source |
+| `429` *You have sent a lot of reports in the last hour* | One account reached `REPORTS_PER_HOUR` (20) | Wait; raise it if one account reports for a whole team |
+| A person reports an error and has a request id | | Search the log for `id=<that id>` |
+| API uses much more memory than before while photos arrive (outside Docker) | glibc keeps one memory pool per thread | Start it with `MALLOC_ARENA_MAX=2`, as the Docker image does |
 | Photos return 404 after a redeploy | Very old photos saved only to disk before photos moved to the database | Nothing to recover unless you have the files; new photos are stored in PostgreSQL |
 | Photo URLs point at `localhost` or the wrong host | Proxy rewrites `Host` | Set `API_HOST` (and `API_PROTOCOL=https`) |
 
@@ -38,6 +41,7 @@ Find the symptom, check the likely causes in order. For outages follow [Incident
 | Browser console: *blocked by CORS policy* / API says `Origin not allowed by CORS` | Portal origin not in `CORS_ORIGINS` | Add the exact origin (scheme + host, no trailing slash) |
 | Build fails: `VITE_API_URL is not set` / `must be a full URL ending in /api` | Build variable | Set `VITE_API_URL=<API URL>/api` |
 | Blank page or 404 on refresh of `/issue/…` | Host not rewriting to `index.html` | Vercel uses `vercel.json`; CloudFront is configured for it by `base.yml` |
+| Browser console: *Refused to connect* or *violates the following Content Security Policy* | The portal was built for another API address | Rebuild it with the right `VITE_API_URL`; a proxy that adds its own scripts to pages is blocked on purpose |
 | Old version still showing after deploy | Browser/CDN cache | Hard refresh; the deploy invalidates CloudFront, allow a few minutes |
 
 ## Android app
@@ -45,7 +49,7 @@ Find the symptom, check the likely causes in order. For outages follow [Incident
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | *Cannot connect to server* | Wrong server address, server asleep (Render free), no internet | Check **Login → Server**; open `<API URL>/health` in the phone's browser |
-| *This photo could not be processed* | The file is damaged, or the server could not remove its metadata (disk full, very slow CPU) | Take a new photo; if it keeps happening, look for `Could not remove photo metadata` in the API log |
+| *This photo could not be processed* | The file is damaged, or is not a JPEG, PNG, GIF or WebP | Take a new photo; if it keeps happening, look for `Could not process an uploaded photo` in the API log |
 | *Photo is older than 24 hours* | Gallery photo too old | Take a new photo with the camera |
 | *Photo was taken N m away from reported location* | Location services off/inaccurate when reporting, or photo from elsewhere | Turn on precise location, wait for a GPS fix, report from the spot |
 | *Photo has no camera metadata* / *no date metadata* | Screenshot, downloaded or edited image, or a messaging app stripped the metadata | Use the camera button, or the original photo from the camera roll |

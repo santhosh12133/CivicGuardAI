@@ -17,13 +17,15 @@ Use your computer's LAN IP, not `localhost` (the phone cannot reach it); the And
 | Screen | File |
 |---|---|
 | Sign in (email, phone, Google), forgot password, sign up, server address | `LoginScreen`, `PhoneLoginScreen`, `ForgotPasswordScreen`, `SignupScreen`, `ServerScreen` |
-| Home (all issues, status and category filters) | `HomeScreen` |
+| Home (all issues, search, sorting, status and category filters) | `HomeScreen` |
 | My reports | `MyReportsScreen` (exported from `HomeScreen`) |
-| Report an issue | `ReportScreen` |
-| Issue detail and timeline | `IssueDetailScreen` |
-| Profile (password, sign out, sign out everywhere) | `ProfileScreen` |
+| Report an issue, with reports already nearby | `ReportScreen` |
+| Issue detail, timeline and "I see this too" | `IssueDetailScreen` |
+| Notifications | `NotificationsScreen` |
+| Profile (password, sign out, sign out everywhere, download my data) | `ProfileScreen` |
+| Delete my account | `DeleteAccountScreen` |
 
-Sign-in state lives in `src/context/AuthContext.js`; HTTP, token renewal and the server address in `src/utils/api.js`. Tokens are stored in AsyncStorage. Google sign-in returns to the app through the `civicfix://auth` link.
+Sign-in state lives in `src/context/AuthContext.js`, the unread count in `NotificationsContext.js`; HTTP, token renewal and the server address in `src/utils/api.js`. Tokens are stored in AsyncStorage. Google sign-in returns to the app through the `civicfix://auth` link.
 
 ## Design system
 

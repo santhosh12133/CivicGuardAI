@@ -21,9 +21,9 @@ What makes reports trustworthy: the server checks every photo's embedded date (t
 
 | Role | Uses | Can |
 |---|---|---|
-| Citizen | Android app | Sign up (email, phone or Google); report issues; browse all issues; follow own reports |
-| Staff | Admin portal | Everything above, plus see who reported; assign, prioritise and set due dates; change status and category; add notes and resolution photos; view statistics and the map |
-| Admin | Admin portal | Everything staff can, plus delete issues; add staff; change roles; reset passwords |
+| Citizen | Android app | Sign up (email, phone or Google); report issues; browse and search all issues; say "I see this too"; follow own and supported reports; download own data; delete the account |
+| Staff | Admin portal | Everything above, plus see who reported; assign, prioritise and set due dates; change status and category; add notes and resolution photos; view statistics and the map; export the list |
+| Admin | Admin portal | Everything staff can, plus delete issues; add staff; change roles; reset passwords; read the activity log |
 
 ## Features
 
@@ -33,11 +33,12 @@ What makes reports trustworthy: the server checks every photo's embedded date (t
 |---|---|
 | Sign in | Email + password; phone number + SMS code; Google; forgot password; change server address |
 | Sign up | Name, email, password |
-| Home | All issues, newest first; filter by category; status chips |
-| Report | Camera or gallery photo; title, description, category; current location (with map when a Maps key is configured); clear messages when evidence is rejected |
+| Home | All issues, loaded page by page; search; filter by status (with counts) and category; sort by newest, oldest or most supported |
+| Report | Camera or gallery photo; title, description, category; current location (with map when a Maps key is configured); unresolved reports close by are shown first ("Is it one of these?"); clear messages when evidence is rejected; sending again after a lost connection never makes a second report |
 | My Reports | The citizen's own reports with a "Your report" badge |
-| Issue detail | Photos (original and resolution), status, address, timeline of status changes and staff notes |
-| Profile | Account details; change or set a password; sign out; sign out everywhere |
+| Issue detail | Photos (original and resolution), status, address, timeline of status changes and staff notes; **I see this too** with the number of supporters |
+| Notifications | A bell with the number of unread; what changed on reports the person sent or supports. Shown in the app, not pushed to the phone |
+| Profile | Account details; change or set a password; sign out; sign out everywhere; download my data; delete my account |
 
 ### Admin portal (staff and admins)
 
@@ -45,11 +46,12 @@ What makes reports trustworthy: the server checks every photo's embedded date (t
 |---|---|
 | Sign in | Email + password; Google (existing staff only); forgot password |
 | Overview | Counts by status, needs review, overdue, assigned to me and unassigned (each links to the filtered list); reported-vs-resolved trend for 7/30/90 days; status chart; categories; open work by priority; workload per person |
-| Issues | Table with status, category, priority, assignee, due date, reporter; filters for status, category, assignee (me / unassigned / person), priority, overdue and needs review; search; overdue rows highlighted |
+| Issues | Table with status, category, priority, assignee, due date, reporter; filters for status, category, assignee (me / unassigned / person), priority, overdue and needs review; search; sorting; filters and search are kept in the address, so a view can be shared; CSV export; overdue rows highlighted |
 | Map | All issues on OpenStreetMap, coloured by status (urgent ringed in red), filtered by status and category; each dot opens its issue |
 | Issue detail | Photo, location map, reporter, timeline; evidence (what the photo proved, why it needs review, possible duplicates) with "Mark as reviewed"; assign (or "Assign to me"), priority and due date (internal); change status and category; add a note for the citizen; upload a resolution photo; delete (admin) |
-| Everywhere | Light and dark mode (remembered per browser); works on tablets and phones |
+| Everywhere | Light and dark mode (remembered per browser); works on tablets and phones; a bell with issues newly assigned to you |
 | Staff (admin) | List staff and admins; add with a one-time password; change role; reset password |
+| Activity (admin) | Who changed roles, priorities, assignees and due dates, reviewed evidence, deleted issues or exported the list |
 
 ## Core journey
 
@@ -82,12 +84,10 @@ In scope today:
 
 Not in scope yet (candidates for the roadmap):
 
-- Push or email notifications when a report's status changes
+- Push or email notifications (the app shows changes when it is opened)
 - Departments and SLAs per category (issues can be assigned to people, with due dates)
-- Notifications to staff when an issue is assigned to them
 - Multiple languages
 - Public web page for citizens without the app
-- Self-service account deletion and data export
 
 ## Non-functional goals
 

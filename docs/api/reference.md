@@ -12,7 +12,7 @@ The CivicFix REST API, used by the admin portal and the Android app.
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | GET | `/health` | Public | Liveness + database check (no `/api` prefix) |
-| GET | `/uploads/:name` | Public | Photo bytes (no `/api` prefix) |
+| GET | `/uploads/:name` | Public | Photo bytes; `?size=thumb` for the small copy (no `/api` prefix) |
 | GET | `/api/auth/providers` | Public | Which sign-in methods are enabled |
 | POST | `/api/auth/register` | Public | Create a citizen account |
 | POST | `/api/auth/login` | Public | Sign in with email + password |
@@ -32,14 +32,27 @@ The CivicFix REST API, used by the admin portal and the Android app.
 | POST | `/api/auth/staff` | Admin | Create a staff/admin account |
 | PATCH | `/api/auth/users/:id` | Admin | Change a role |
 | POST | `/api/auth/users/:id/reset-password` | Admin | Issue a temporary password |
-| GET | `/api/issues` | Public (richer when signed in) | List issues |
+| GET | `/api/account/export` | Signed in | Everything stored about the signed-in person |
+| POST | `/api/account/export-link` | Signed in | One-time link to the same file |
+| GET | `/api/account/export/:code` | The link's code | Download it |
+| DELETE | `/api/account` | Citizen | Delete the signed-in person's account |
+| GET | `/api/notifications` | Signed in | The person's notifications |
+| GET | `/api/notifications/unread` | Signed in | How many are unread |
+| POST | `/api/notifications/read` | Signed in | Mark some or all as read |
+| GET | `/api/issues` | Public (richer when signed in) | List, search and page through issues |
+| GET | `/api/issues/counts` | Public | Totals per status for the same filters |
+| GET | `/api/issues/map` | Public | Positions of the matching issues |
+| GET | `/api/issues/nearby` | Public | Unresolved issues around a point |
+| GET | `/api/issues/export.csv` | Staff, admin | The filtered list as a spreadsheet |
 | GET | `/api/issues/categories` | Public | Category list |
 | GET | `/api/issues/stats` | Staff, admin | Dashboard statistics and daily trends |
 | GET | `/api/issues/assignees` | Staff, admin | People issues can be assigned to |
 | GET | `/api/issues/:id` | Public (richer when signed in) | Issue with timeline |
 | POST | `/api/issues` | Signed in | Report an issue |
+| POST, DELETE | `/api/issues/:id/support` | Signed in | "I see this too", or not any more |
 | PUT | `/api/issues/:id` | Staff, admin | Update status, category, note, photo, priority, assignee, due date |
 | DELETE | `/api/issues/:id` | Admin | Delete an issue and its photos |
+| GET | `/api/audit` | Admin | Who did what in the portal |
 
 ## 2. Authentication
 
@@ -131,7 +144,18 @@ Signed in. Body `{ "currentPassword": "...", "newPassword": "..." }` (new: 8+ ch
 | `PATCH /api/auth/users/:id` | `{ role: "citizen" \| "staff" \| "admin" }` | `{ user }`; `400` for your own account |
 | `POST /api/auth/users/:id/reset-password` | | `{ user, temporaryPassword }`; signs that person out everywhere |
 
-Temporary passwords are shown once; the person should change them after signing in.
+Temporary passwords are shown once; the person should change them after signing in. Each of these actions is recorded in the [activity log](#get-apiaudit).
+
+### Your own data and account
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/account/export` | | A JSON file: account, reports, supported reports, notes written, notifications and sign-ins |
+| `POST /api/account/export-link` | | `{ url, expiresIn }`. The link opens the same file without a token, once, within 2 minutes (the app hands it to the phone's browser). `429` after 10 links in an hour |
+| `GET /api/account/export/:code` | | The file, or `410` if the link was used or has expired |
+| `DELETE /api/account` | `{ password }`, or `{ confirm: "DELETE" }` for accounts without a password; optional `delete_reports: true` | `{ message }`. `400` for a wrong password, `403` for staff and admins |
+
+Deleting an account removes the person with their sign-ins, notifications, supports and codes. Their reports stay, without a reporter. With `delete_reports: true`, reports that are still `Open`, assigned to nobody and supported by nobody are deleted too, with their photos.
 
 ## 4. Issue endpoints
 
@@ -143,6 +167,8 @@ Issue reads are public, but responses depend on who is asking (send the bearer t
 |---|---|---|---|
 | Issue, photos, category, status, timeline | ✓ | ✓ | ✓ |
 | `is_mine` | `false` | `true` | `true` only for their own |
+| `support_count` | ✓ | ✓ | ✓ |
+| `supported_by_me` | signed-in people only | ✓ | ✓ |
 | `reporter` (`{ id, name, email }`) and `user_id` | — | — | ✓ |
 | Triage: `priority`, `assigned_to`, `assignee` (`{ id, name }`), `due_date`, `is_overdue` | — | — | ✓ |
 | Evidence: `review_reasons`, `evidence`, `reviewer` (`{ id, name }`), `reviewed_by`, `reviewed_at`; on a single issue also `possible_duplicates` | — | — | ✓ |
@@ -153,7 +179,7 @@ An invalid or expired token on these public endpoints is treated as anonymous.
 
 ### GET `/api/issues`
 
-Returns an array of issues, newest first.
+Returns an array of issues, newest first unless `sort` says otherwise.
 
 Query parameters (all optional):
 
@@ -166,8 +192,35 @@ Query parameters (all optional):
 | `assigned_to` | `me`, `none`, or a user id | Staff only: assigned to the signed-in user, unassigned, or that person |
 | `priority` | `low`, `normal`, `high`, `urgent` | Staff only |
 | `overdue` | `true` | Staff only: unresolved and past `due_date`, or (without one) open for more than 7 days |
+| `unresolved` | `true` | `Open` and `In Progress` |
+| `q` | up to 100 characters | Every word must appear in the title, description, address or category (for staff also the reporter's name) |
+| `sort` | `newest`, `oldest`, `supported`, `priority`, `due` | `priority` and `due` are staff only |
+| `limit` | 1–100 | Page size. The `X-Total-Count` header then says how many issues match in all |
+| `offset` | 0 or more | How many to skip |
 
-Unknown values return `400`; the staff-only filters return `403` for citizens.
+Always send `limit`. Without it the newest 1,000 are returned, which only exists for app versions from before paging.
+
+Unknown values return `400`; the staff-only filters and sorts return `403` for citizens.
+
+### GET `/api/issues/counts`
+
+Takes the filters above and returns `{ "total": 42, "byStatus": { "Open": 20, "In Progress": 12, "Resolved": 10 } }`.
+
+### GET `/api/issues/map`
+
+Takes the filters above and returns the newest 5,000 matching issues with only `id`, `title`, `status`, `category`, `latitude`, `longitude` and `address` (and `priority` for staff). `X-Total-Count` is the number that match.
+
+### GET `/api/issues/nearby`
+
+`latitude` and `longitude` are required; `radius` is 10–1,000 metres (default 100) and `category` is optional. Returns at most 10 unresolved issues, nearest first, each with `distance_m`. The app asks before it sends a report, so that people can support an existing one instead.
+
+### GET `/api/issues/export.csv`
+
+Staff and admin only. Every issue that matches the filters above, newest first, as CSV (UTF-8, opens in Excel). It has no reporter names or contact details. Text that a spreadsheet would run as a formula gets a leading apostrophe. Each export is recorded in the activity log.
+
+### POST and DELETE `/api/issues/:id/support`
+
+Signed in. Adds or removes the person's support and returns `{ "support_count": 4, "supported_by_me": true }`. Repeating either is harmless. `400` for your own report, `409` if the issue is already resolved.
 
 ### GET `/api/issues/categories`
 
@@ -266,6 +319,8 @@ Content type:
 multipart/form-data
 ```
 
+Each account may send `REPORTS_PER_HOUR` reports an hour (default 20), then gets `429`.
+
 Form fields:
 
 | Field | Type | Requirement | Notes |
@@ -278,6 +333,7 @@ Form fields:
 | `category` | string | optional | A category id; defaults to `other` |
 | `image` | file | optional by route, strongly preferred | Validated by Multer/evidence pipeline |
 | `photo_url` | URL | optional | Backward-compatible fallback |
+| `client_ref` | UUID | optional, recommended | Made up by the app for each report. Sending the same one again returns the report already saved, with `200`, instead of a second one |
 
 Example cURL:
 
@@ -344,6 +400,33 @@ admin
 
 This endpoint must reject authenticated citizens and staff. It also deletes the issue's timeline and photos.
 
+### Notifications
+
+Created when a report the person sent or supports gets a new status, a note or a photo, and when an issue is assigned to a staff member. Nobody is notified about their own changes. They are read in the app and the portal; there are no push messages. Rows are deleted after 90 days.
+
+| Method and path | Parameters | Result |
+|---|---|---|
+| `GET /api/notifications` | `limit` 1–100 (default 30), `offset` | `{ unread, items }`, newest first; `X-Total-Count` |
+| `GET /api/notifications/unread` | | `{ unread }` |
+| `POST /api/notifications/read` | `{ ids: [...] }` (up to 100), or nothing for all | `{ unread }` |
+
+An item is `{ id, type, title, body, issue: { id, status }, read, created_at }`; `type` is `status`, `update` or `assigned`.
+
+### GET `/api/audit`
+
+Admin only. The activity log, newest first: `limit` 1–100 (default 50), `offset`, `action`, with `X-Total-Count`. An entry is `{ id, action, actor: { id, name }, target: { type, id, label }, details, created_at }`.
+
+| `action` | Recorded when |
+|---|---|
+| `staff.created`, `staff.role_changed`, `staff.password_reset` | An admin manages an account |
+| `issue.triaged` | Priority, assignee or due date changes (`details` has the old and new values) |
+| `issue.reviewed` | Evidence is marked as reviewed or sent back |
+| `issue.deleted` | An admin deletes an issue |
+| `issues.exported` | Someone downloads the CSV (`details` has the filters and number of rows) |
+| `account.deleted` | A citizen deletes their own account (without saying who) |
+
+Status changes and notes are in the issue's public timeline instead. The API cannot change or delete entries.
+
 ## 5. Validation contract
 
 ### Geographic coordinates
@@ -372,6 +455,12 @@ The API limits multipart uploads to one file and 10 MB and restricts accepted im
 - A file larger than 10 MB returns `413` with `Image must be 10 MB or smaller`.
 - A file that is not JPEG, PNG, GIF, or WebP returns `400`.
 - Other multipart mistakes (more than one file, unexpected field name) return `400`.
+- An image that cannot be decoded returns `400`.
+- Stored photos are always JPEG, at most 2,048 px on the longer side, with a 480 px copy at `/uploads/<name>?size=thumb`.
+
+### Query strings
+
+A parameter sent more than once returns `400`.
 
 ## 6. Error model
 
@@ -384,12 +473,13 @@ Canonical categories:
 | 403 | Authenticated but not authorized | Do not retry with same role |
 | 404 | Issue/resource not found | Refresh or report missing resource |
 | 409 | Resource conflict | Resolve duplicate/conflict |
+| 410 | A one-time download link was used or expired | Ask for a new one |
 | 413 | Upload or request body too large | Send a smaller image (10 MB max) or body (1 MB max) |
 | 429 | Rate limited | Back off and retry later |
 | 500 | Unexpected server failure | Show generic error; inspect server logs |
 | 503 | Dependency/unavailable service | Retry using backoff after service recovery |
 
-Error bodies are `{ "message": "..." }`, or `{ "errors": [ { "msg", "path", ... } ] }` for field validation failures (express-validator). In production, `5xx` responses always say `Internal server error`; details are only in the server log.
+Error bodies are `{ "message": "...", "requestId": "..." }`, or `{ "errors": [ { "msg", "path", ... } ] }` for field validation failures (express-validator). In production, `5xx` responses always say `Internal server error`; details are only in the server log, next to the same `requestId`. Every response has it as `X-Request-Id`; a proxy may send its own (8–64 letters, digits, `-` or `_`).
 
 Some `401`/`429`/`400` responses carry a machine-readable `code`:
 
@@ -405,7 +495,9 @@ Some `401`/`429`/`400` responses carry a machine-readable `code`:
 
 - Request bodies: 1 MB (JSON and form); uploads: one image, 10 MB.
 - Rate limits per client IP: `RATE_LIMIT_MAX` requests/minute overall (default 300) and `AUTH_RATE_LIMIT_MAX` on sign-in, refresh, code and reset endpoints (default 30). Over the limit: `429` with a `Retry-After` header (seconds).
-- CORS: browser origins must be listed in `CORS_ORIGINS`.
+- Reports per account: `REPORTS_PER_HOUR` (default 20).
+- JSON and CSV responses are compressed when the client accepts it.
+- CORS: browser origins must be listed in `CORS_ORIGINS`. Scripts there may read `X-Total-Count`, `X-Request-Id`, `Retry-After` and `Content-Disposition`.
 
 A browser request from an origin that is not on the allow-list receives `403` (`Origin not allowed by CORS`). Requests without an `Origin` header, such as those from the mobile app or `curl`, are not affected.
 

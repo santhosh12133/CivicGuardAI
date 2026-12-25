@@ -8,9 +8,9 @@ How people sign in, how the API recognises them on every request, and how sessio
 |---|---|---|
 | `citizen` | Self-service: email + password, phone + SMS code, or Google (app) | Android app: report issues, see own reports |
 | `staff` | An admin adds them (portal → Staff) or `create-staff` script | Admin portal: view and update issues, see reporters |
-| `apps/admin` | `create-staff --role admin` or promoted by another admin | Everything staff can, plus delete issues and manage accounts |
+| `admin` | `create-staff --role admin` or promoted by another admin | Everything staff can, plus delete issues and manage accounts |
 
-Public sign-up can never create `staff` or `apps/admin` accounts. Role checks read the role from the database on every request, so promotions and demotions apply immediately.
+Public sign-up can never create `staff` or `admin` accounts. Role checks read the role from the database on every request, so promotions and demotions apply immediately.
 
 ## Tokens and sessions
 
@@ -124,7 +124,7 @@ sequenceDiagram
 ```
 
 - The Google tokens never reach the client; the client only gets a 2-minute, single-use hand-over code.
-- Through the portal (`client=admin`), only accounts that already exist with role `staff` or `apps/admin` may sign in; others get `error=not_staff`. New Google users from the app become citizens.
+- Through the portal (`client=admin`), only accounts that already exist with role `staff` or `admin` may sign in; others get `error=not_staff`. New Google users from the app become citizens.
 - Sign-up does not verify email addresses, so a citizen account with a password may have been registered by someone who does not own the email. The first Google sign-in for that email therefore links the account, **removes that password and ends its sessions**; the owner can set a new one from Profile. Staff and admin passwords are issued by an admin and are kept.
 - The redirect URI registered with Google must be `<PUBLIC_API_URL or API host>/api/auth/google/callback`.
 

@@ -7,13 +7,19 @@ What signals CivicFix produces, what "healthy" looks like, and the alarms to set
 | Signal | Source | Notes |
 |---|---|---|
 | `GET /health` | API | `200 {"status":"ok","database":"ok"}`; `503` when the database is unreachable. Used by the deploy health gate |
-| Application logs | stdout → CloudWatch `/civicfix/api` (AWS), Render logs | Plain text. Errors start with `Unhandled error:`; start-up logs `CivicFix API listening on port …` and any schema changes (`Updated database schema: …`) |
+| Application logs | stdout → CloudWatch `/civicfix/api` (AWS), Render logs | Plain text. One line per request (below). Errors start with `Unhandled error:`, refused requests with `Rejected request:`; start-up logs `CivicFix API listening on port …` and any schema changes (`Updated database schema: …`); a stop logs `SIGTERM: finishing requests in progress` and `Stopped` |
 | Load balancer and service metrics | CloudWatch → ECS / Application ELB | Request count, 4xx/5xx counts, target response time, healthy task count |
 | Container metrics | CloudWatch → ECS | CPU and memory per service |
 | Database metrics | CloudWatch → RDS `civicfix-db` | CPU, connections, free storage, read/write latency |
 | Business signals | Admin portal → Overview (`GET /api/issues/stats`) | Open / in progress / resolved, needs review, overdue (> 7 days), average time to resolve |
 
-The API does not export custom metrics or traces; requests are not logged individually (the load balancer metrics cover traffic).
+The API does not export custom metrics or traces. In production it logs each request except successful health checks:
+
+```text
+request GET /api/issues 200 12ms id=6f0c1f0e-1c5e-4c0a-9d0e-2f6f1f5f4c11
+```
+
+The same id is in the response (`X-Request-Id`) and in error messages (`requestId`), so a citizen's or staff member's report of a problem leads to the exact line. `LOG_REQUESTS=false` turns these lines off.
 
 ## Service objectives
 
@@ -50,4 +56,4 @@ Simple alternative without AWS setup: a free external uptime monitor (for exampl
 - Log decisions and errors, not personal data: never passwords, tokens, codes, `Authorization` headers or full request bodies.
 - `log` email/SMS providers print codes to the log — they are for development and tests only and are off in production.
 - Keep the `Unhandled error:` prefix for errors so the queries in the [runbook](runbook.md#useful-cloudwatch-logs-insights-queries) keep working.
-- Evidence processing currently logs coordinates and EXIF summaries; reducing this is on the [threat model](../security/threat-model.md#prioritised-improvements) list.
+- Request lines have no IP address, query string (it may hold a search) or user. Keep it that way.

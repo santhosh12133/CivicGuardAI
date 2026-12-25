@@ -24,9 +24,9 @@ Details: [Authentication](../architecture/authentication.md).
 | Role | Allowed |
 |---|---|
 | Anonymous | Read issues (without reporter details), categories, health |
-| Citizen | Report issues; see own reports and their timeline author names |
-| Staff | Everything a citizen can, plus view reporters, update issues, view statistics |
-| Admin | Everything staff can, plus delete issues and manage accounts |
+| Citizen | Report and support issues; see own reports and their timeline author names; own notifications; download own data; delete own account |
+| Staff | Everything a citizen can, plus view reporters, update issues, view statistics, export the list |
+| Admin | Everything staff can, plus delete issues, manage accounts and read the activity log |
 
 - Roles are enforced in route definitions (`authorizeRoles('staff', 'admin')`) and read from the database on each request, never trusted from the token alone.
 - Public sign-up cannot create staff or admin accounts; an admin cannot change their own role.
@@ -39,9 +39,12 @@ Details: [Authentication](../architecture/authentication.md).
 |---|---|
 | Validation | `express-validator` on every route (UUIDs, coordinates, status, category, lengths); unknown statuses rejected |
 | Body size | 1 MB JSON/form |
-| Uploads | One file, ≤ 10 MB, JPEG/PNG/GIF/WebP by MIME type; server-generated random file names; served from a strict name pattern only; rejected uploads deleted |
-| EXIF parsing | ExifTool in a separate process with a 15 s timeout; metadata removed before the photo is stored |
-| SQL | Sequelize parameterised queries; the one raw `ALTER TABLE` uses fixed identifiers |
+| Uploads | One file, ≤ 10 MB, JPEG/PNG/GIF/WebP; decoded by a library that only accepts those four formats (at most 210 MP, two at a time) and written again as a new JPEG, so nothing else in the file is stored; server-generated random names, served from a strict name pattern only; rejected uploads deleted |
+| EXIF parsing | ExifTool in a separate process with a 15 s timeout |
+| Query strings | Repeated parameters refused, so values are always text |
+| SQL | Sequelize parameterised queries; raw statements use fixed identifiers and bound values |
+| Spreadsheet export | Text that starts like a formula gets an apostrophe, so a report can't run code on a staff member's computer |
+| Flooding | At most `REPORTS_PER_HOUR` reports per account (default 20) |
 | Evidence | Server-side checks; clients are untrusted ([Evidence validation](../architecture/evidence-validation.md)) |
 
 ### Transport and browser
@@ -49,8 +52,14 @@ Details: [Authentication](../architecture/authentication.md).
 - HTTPS everywhere in production (ECS Express Mode endpoint, CloudFront; Render and Vercel terminate TLS). HSTS one year.
 - Database TLS verified against the RDS CA bundle on AWS.
 - CORS allow-list (`CORS_ORIGINS`); credentials are bearer tokens, not cookies, so CSRF does not apply.
+- The portal's Content-Security-Policy lets the browser run only the portal's own scripts and send data only to the API.
 - Headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, no `X-Powered-By`. In front of it, Caddy sends `Referrer-Policy: strict-origin-when-cross-origin` for the portal: other sites see only the site address, and OpenStreetMap, which refuses tile requests without a referrer, can serve the map.
-- Errors: 5xx details hidden in production.
+- Errors: 5xx details hidden in production. Each response carries a request id that leads to the log line.
+
+### Accountability
+
+- Status changes and notes are public in the issue's timeline, with the staff member's name.
+- Account management, triage, evidence reviews, deletions and exports are written to the audit log in the same transaction as the change (portal → **Activity**, admins only). The API cannot change or delete entries; someone with direct database access can.
 
 ### Secrets and infrastructure
 

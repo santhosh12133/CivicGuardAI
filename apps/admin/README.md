@@ -26,8 +26,8 @@ Sign in with a staff or admin account (`npm run create-staff` in `apps/api/`). C
 ```text
 src/
 ├── api/api.js        axios client: token storage, silent refresh, sign-out on expiry
-├── pages/            Login, Overview (stats + charts), Dashboard (issue list), MapView, IssueDetails, Staff
-├── components/       Sidebar, Topbar, IssueMap (Leaflet + OpenStreetMap)
+├── pages/            Login, Overview (stats + charts), Dashboard (issue list), MapView, IssueDetails, Staff, Activity
+├── components/       Sidebar, Topbar, NotificationBell, ErrorBoundary, IssueMap (Leaflet + OpenStreetMap)
 ├── theme/            Brand theme, light/dark mode
 ├── categories.js     category labels
 └── App.jsx           routes and the protected layout
@@ -37,13 +37,14 @@ src/
 |---|---|---|
 | `/login` | Sign in, forgot password, Google | Public |
 | `/` | Overview: counts, trend charts, workload | Staff, admin |
-| `/issues` | Issue list with filters (status, category, assignee, priority, overdue) and search | Staff, admin |
+| `/issues` | Issue list with filters (status, category, assignee, priority, overdue), search, sorting and CSV export; filters and search are kept in the address | Staff, admin |
 | `/map` | All issues on a map | Staff, admin |
 | `/issue/:id` | Issue detail and updates | Staff, admin |
 | `/staff` | Staff management | Admin |
+| `/activity` | Activity log | Admin |
 
 ## Deployment
 
-A static site: on AWS it is built and uploaded to S3 + CloudFront by the deploy workflow; on Vercel set the root directory to `apps/admin` and `VITE_API_URL`. See [Deployment](../../docs/deployment/README.md). The portal's origin must be in the API's `CORS_ORIGINS`.
+A static site: on AWS it is built and uploaded to S3 + CloudFront by the deploy workflow; on Vercel set the root directory to `apps/admin` and `VITE_API_URL`. See [Deployment](../../docs/deployment/README.md). The portal's origin must be in the API's `CORS_ORIGINS`. The build adds a Content-Security-Policy that only allows the API address in `VITE_API_URL`, so rebuild when that changes.
 
 End-to-end tests: [`e2e/admin`](../../e2e/README.md).

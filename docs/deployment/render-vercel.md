@@ -70,7 +70,7 @@ Build the APK for your API address ([Android app releases](android-app.md)), the
 ## Limits of the free plans
 
 - **Database expiry.** Render's free PostgreSQL expires 30 days after it is created and is deleted after a further 14 days, **taking all reports, accounts and photos with it**. Before then either upgrade `civicfix-db` to a paid plan in Render, or move to a provider whose free tier does not expire (e.g. Neon or Supabase): create the database there, set the API's `DATABASE_URL` to its connection string with `DATABASE_SSL=true`, and redeploy.
-- **Storage.** The free database holds 1 GB. Phone photos are typically 2–5 MB, so plan on a few hundred reports before you need a larger plan.
+- **Storage.** The free database holds 1 GB. Photos are shrunk before they are stored, typically to 0.2–0.6 MB, so plan on roughly 1,500 reports before you need a larger plan.
 - **Sleep.** The free API sleeps after 15 idle minutes; the first request afterwards takes up to about a minute. The app waits up to 90 seconds and tells the user to retry if it times out.
 
 ## Optional sign-in methods

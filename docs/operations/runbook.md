@@ -30,10 +30,20 @@ Routine procedures for running CivicFix. Commands assume the AWS deployment in r
 Logs Insights → log group `/civicfix/api`:
 
 ```text
-# Errors passed to the error handler (all 5xx, plus some 4xx such as bad uploads)
+# Errors passed to the error handler (5xx)
 fields @timestamp, @message
 | filter @message like /Unhandled error/
 | sort @timestamp desc | limit 50
+
+# Everything about one request (the id from the error message or X-Request-Id)
+fields @timestamp, @message
+| filter @message like /id=<request id>/
+
+# Slowest paths
+filter @message like /request (GET|POST|PUT|PATCH|DELETE) /
+| parse @message "request * * * *ms id=*" as method, path, status, ms, id
+| stats count() as requests, pct(ms, 95) as p95_ms by method, path
+| sort p95_ms desc | limit 20
 
 # Rejected evidence (why reports fail)
 fields @timestamp, @message
@@ -51,11 +61,12 @@ fields @timestamp, @message
 | Task | How |
 |---|---|
 | Add a staff member | Admin portal → **Staff** → Add. Share the one-time password privately; they change it after signing in |
-| First admin, or recover admin access | GitHub → Actions → **AWS admin task** → `create-staff` with role `apps/admin`. Password: Secrets Manager → `civicfix/staff/<email>` |
+| First admin, or recover admin access | GitHub → Actions → **AWS admin task** → `create-staff` with role `admin`. Password: Secrets Manager → `civicfix/staff/<email>` |
 | Reset someone's password | Admin portal → Staff → Reset password (signs them out everywhere) |
 | Remove staff access | Admin portal → Staff → change role to `citizen` |
 | Citizen locked out | They wait 15 minutes, or use *Forgot password*, or an admin resets the password |
-| Delete an account | See [Privacy → Requests from individuals](../security/privacy.md#requests-from-individuals) |
+| Delete an account | Citizens do it in the app (Profile → Delete my account). Otherwise see [Privacy → Requests from individuals](../security/privacy.md#requests-from-individuals) |
+| See who changed a role, deleted an issue or exported the list | Admin portal → **Activity** |
 
 Review staff and admin accounts every quarter and demote people who no longer need access.
 
@@ -94,7 +105,7 @@ Review staff and admin accounts every quarter and demote people who no longer ne
 | Task | Frequency | How |
 |---|---|---|
 | Remove unreferenced photos | Monthly | Actions → *AWS admin task* → `prune-uploads (list only)`, then `(delete)` |
-| Purge expired sessions and codes | Quarterly (optional; rows are small) | `DELETE FROM sessions WHERE expires_at < now() - interval '30 days' OR revoked_at < now() - interval '30 days'; DELETE FROM otp_codes WHERE expires_at < now() - interval '1 day';` (run through a database client with access to the private database) |
+| Old sessions, codes and notifications | — | The API removes them daily and logs `Removed old rows: …` |
 | Restore drill | Twice a year | [Backup and recovery](backup-and-recovery.md#restore-drill) |
 | Review this runbook | After every incident | Update the steps that were wrong |
 

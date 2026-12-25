@@ -9,6 +9,10 @@ erDiagram
   users ||--o{ issue_updates : "writes (user_id)"
   users ||--o{ sessions : "signs in"
   issues ||--o{ issue_updates : "timeline"
+  issues ||--o{ issue_supports : "seen by others too"
+  users ||--o{ issue_supports : "supports"
+  users ||--o{ notifications : "receives"
+  issues ||--o{ notifications : "about"
   issues }o..o{ photos : "photo_url / resolved_photo_url → name"
   otp_codes }o..|| users : "target = email / phone (no FK)"
 
@@ -43,6 +47,34 @@ erDiagram
     string priority "low | normal | high | urgent"
     uuid assigned_to FK
     date due_date
+    int support_count
+    uuid client_ref
+    timestamp created_at
+  }
+  issue_supports {
+    uuid issue_id PK
+    uuid user_id PK
+    timestamp created_at
+  }
+  notifications {
+    uuid id PK
+    uuid user_id FK
+    uuid issue_id FK
+    string type "status | update | assigned"
+    string title
+    text body
+    timestamp read_at
+    timestamp created_at
+  }
+  audit_log {
+    uuid id PK
+    uuid actor_id
+    string actor_name
+    string action
+    string target_type
+    string target_id
+    string target_label
+    jsonb details
     timestamp created_at
   }
   issue_updates {
@@ -60,6 +92,7 @@ erDiagram
     string mime_type
     int size
     bytea data
+    bytea thumb
     timestamp created_at
   }
   sessions {
@@ -94,7 +127,7 @@ erDiagram
 | `phone` | string(20), unique, nullable | E.164, e.g. `+919876543210` |
 | `google_id` | string(64), unique, nullable | Google's `sub`; set on first Google sign-in |
 | `password` | string, nullable | bcrypt hash. Null for phone/Google accounts until they set one |
-| `role` | enum `citizen`, `staff`, `apps/admin` | Default `citizen` |
+| `role` | enum `citizen`, `staff`, `admin` | Default `citizen` |
 | `failed_logins` | integer | Consecutive wrong passwords; reset on success |
 | `locked_until` | timestamp, nullable | Set for 15 minutes after five wrong passwords |
 | `created_at`, `updated_at` | timestamp | |
@@ -122,7 +155,11 @@ Every account has at least one way to sign in: an email with a password, a phone
 | `priority` | string(10) | `low`, `normal` (default), `high`, `urgent`. Staff only |
 | `assigned_to` | UUID FK → `users`, nullable | Staff member or admin handling it; `SET NULL` if removed. Staff only |
 | `due_date` | date, nullable | Target resolution date. Staff only. Unresolved past this date (or, without one, older than 7 days) counts as overdue |
+| `support_count` | integer | How many people said "I see this too". Kept in step with `issue_supports` in the same transaction |
+| `client_ref` | UUID, nullable | The app's own id for the report, unique per reporter, so sending it twice saves it once. Never returned |
 | `created_at` | timestamp | No `updated_at`; changes are recorded in `issue_updates` |
+
+Indexed on `created_at`, `(status, created_at)`, `user_id`, `assigned_to` and `(latitude, longitude)`.
 
 Categories (`apps/api/src/constants/categories.js`, served at `GET /api/issues/categories`): `pothole`, `road_damage`, `streetlight`, `garbage`, `water_supply`, `drainage`, `traffic_signal`, `fallen_tree`, `other`.
 
@@ -144,11 +181,24 @@ The public timeline of an issue: the report itself, status changes, notes and re
 | Column | Type | Notes |
 |---|---|---|
 | `name` | string(100), primary key | Generated upload name, e.g. `issue-1732150000000-<24 hex>.jpg` |
-| `mime_type` | string(50) | `image/jpeg`, `image/png`, `image/gif` or `image/webp` |
-| `size` | integer | Bytes (max 10 MB) |
-| `data` | bytea | The image |
+| `mime_type` | string(50) | `image/jpeg`; photos from before re-encoding may also be PNG, GIF or WebP |
+| `size` | integer | Bytes |
+| `data` | bytea | The photo, at most 2,048 px on the longer side |
+| `thumb` | bytea, nullable | 480 px copy. Null for older photos until it is first asked for |
 
 Photos are linked to issues by URL, not by foreign key: `issues.photo_url`, `issues.resolved_photo_url` and `issue_updates.photo_url` end in `/uploads/<name>`. Deleting an issue deletes its photos. `npm run prune-uploads` finds photos no row references.
+
+### `issue_supports`
+
+One row per person and issue: "I see this too". Primary key `(issue_id, user_id)`; both `ON DELETE CASCADE`.
+
+### `notifications`
+
+What a person should know about an issue. `type` is `status`, `update` (a note or photo) or `assigned`. `read_at` is null until read. Deleted with the person or the issue, and after 90 days.
+
+### `audit_log`
+
+Who did what in the portal, written in the same transaction as the change (`services/audit.js`). The API only reads and adds rows. `actor_name` and `target_label` are copies, so an entry stays readable after the account or issue is gone. Actions are listed in the [API reference](../api/reference.md#get-apiaudit).
 
 ### `sessions`
 
@@ -167,13 +217,13 @@ One row per signed-in device. See [Authentication](authentication.md#tokens-and-
 
 | Column | Notes |
 |---|---|
-| `purpose` | `password_reset`, `phone_login`, `google_login` |
-| `target` | Email or phone number; user id for `google_login` |
+| `purpose` | `password_reset`, `phone_login`, `google_login`, `data_export` |
+| `target` | Email or phone number; user id for `google_login` and `data_export` |
 | `code_hash` | SHA-256 of the code |
 | `attempts` | Wrong guesses (max 5) |
 | `expires_at`, `consumed_at` | Single use |
 
-Indexed on `(purpose, target)`. Old rows are harmless; they can be deleted periodically (`DELETE FROM otp_codes WHERE expires_at < now() - interval '1 day'`).
+Indexed on `(purpose, target)`. The API deletes expired rows daily.
 
 ## Schema changes
 
@@ -182,6 +232,9 @@ There is no separate migration tool. On start-up (`apps/api/src/config/schema.js
 1. Creates missing tables (`sequelize.sync()`, which never alters existing tables).
 2. Adds any column a model has but the table lacks, using the model's default for existing rows.
 3. Drops `NOT NULL` on `users.email` and `users.password` (made optional for phone/Google accounts).
+4. Creates missing indexes (`CREATE INDEX IF NOT EXISTS`).
+
+When several instances start together, a PostgreSQL advisory lock lets one do this while the others wait.
 
 It never drops, renames or narrows columns. Rules for contributors:
 
@@ -194,7 +247,9 @@ It never drops, renames or narrows columns. Rules for contributors:
 | Data | Kept | Removed by |
 |---|---|---|
 | Issues, timeline, photos | Until an admin deletes the issue | `DELETE /api/issues/:id` (cascades to updates and photos) |
-| Accounts | Until removed by an operator | Manual (see [Privacy](../security/privacy.md)) |
-| Sessions | 30 days after last use, then inactive | Rows can be purged when `expires_at` has passed |
-| One-time codes | 2–15 minutes valid | Rows can be purged after expiry |
+| Accounts | Until the person deletes theirs, or an operator does | `DELETE /api/account`, or by hand (see [Privacy](../security/privacy.md#requests-from-individuals)) |
+| Sessions | 30 days after last use, then inactive | The API, 30 days after they ended |
+| One-time codes | 2–15 minutes valid | The API, a day after they expire |
+| Notifications | 90 days | The API |
+| Audit log | For good | By hand, if your retention policy asks for it |
 | Backups (AWS) | `DB_BACKUP_DAYS` (default 7) + final snapshot on stack deletion | RDS |

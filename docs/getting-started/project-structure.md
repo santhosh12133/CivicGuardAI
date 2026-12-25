@@ -13,8 +13,8 @@ CivicGuardAI/
 │   ├── admin/               Admin portal: React 19, Vite, MUI
 │   │   ├── src/
 │   │   │   ├── api/api.js   HTTP client, token storage and silent renewal
-│   │   │   ├── pages/       Login, Overview, Dashboard (issue list), IssueDetails, Staff
-│   │   │   └── components/  Sidebar, Topbar
+│   │   │   ├── pages/       Login, Overview, Dashboard (issue list), MapView, IssueDetails, Staff, Activity
+│   │   │   └── components/  Sidebar, Topbar, NotificationBell, ErrorBoundary, IssueMap
 │   │   ├── public/          favicon.svg
 │   │   └── vercel.json      SPA routing for Vercel
 │   └── mobile/              Android app: Expo SDK 54, React Native 0.81
@@ -23,7 +23,7 @@ CivicGuardAI/
 │       ├── app.config.js    Build-time additions (version code, Maps key)
 │       ├── assets/          App icon, adaptive icon, splash image
 │       └── src/
-│           ├── context/AuthContext.js   Sign-in state and methods
+│           ├── context/     AuthContext (sign-in), NotificationsContext (unread count)
 │           ├── navigation/  Tabs (Home, My Reports, Report, Profile) + auth stack
 │           ├── screens/     One file per screen
 │           └── utils/api.js HTTP client, token renewal, server address

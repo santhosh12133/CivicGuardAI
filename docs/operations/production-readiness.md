@@ -2,7 +2,7 @@
 
 Where CivicFix stands against a production launch checklist. ✅ done and verified by automated tests or the deploy workflow · 🟡 partly done, or needs the operator to act · ⬜ not done yet.
 
-Last reviewed: 2026-11.
+Last reviewed: 2026-12.
 
 ## Application
 
@@ -16,9 +16,13 @@ Last reviewed: 2026-11.
 | Evidence checks (date, GPS, metadata, duplicates) | ✅ | `evidence.test.js`, Android flow `03-report-issue` |
 | Photos survive restarts and redeploys | ✅ | Stored in PostgreSQL ([ADR 0003](../architecture/decisions/0003-store-photos-in-postgresql.md)) |
 | Schema upgrades on existing databases | ✅ | `schema.test.js`; additive-only rule |
-| Audit log of admin account actions | ⬜ | [Threat model T20](../security/threat-model.md) |
-| Self-service account deletion | ⬜ | Manual process in [Privacy](../security/privacy.md#requests-from-individuals) |
-| Photo metadata stripped before publishing | ✅ | `evidence.test.js`. After upgrading an existing database, run `npm run clean-photos -- --apply` once |
+| Audit log of staff and admin actions | ✅ | `community.test.js`; portal → Activity ([Threat model T20](../security/threat-model.md)) |
+| Self-service account deletion and data download | ✅ | `account.test.js`, Android flow `09-nearby-and-delete-account` ([Privacy](../security/privacy.md#requests-from-individuals)) |
+| Lists, search and map with tens of thousands of reports | ✅ | Paged in the database, `lists.test.js`; measured with 50,000 ([figures](../architecture/overview.md#scaling-and-performance)) |
+| Restarts and deploys don't cut off requests | ✅ | `production.test.js` |
+| Large photos don't slow others down | ✅ | `photoProcessing.test.js`; up to 108 MP tried |
+| Push notifications | ⬜ | People see changes when they open the app; push needs a Firebase project |
+| Photos re-encoded without metadata before publishing | ✅ | `evidence.test.js`. After upgrading an existing database, run `npm run clean-photos -- --apply` once |
 
 ## Infrastructure (AWS)
 
@@ -39,7 +43,7 @@ Last reviewed: 2026-11.
 | Area | Status | Evidence / next step |
 |---|---|---|
 | CI on every change | ✅ | `ci.yml` |
-| End-to-end tests on every PR | ✅ | `e2e.yml` (25 portal tests, 7 Android flows) |
+| End-to-end tests on every PR | ✅ | `e2e.yml` (30 portal tests, 9 Android flows) |
 | Automated deploy with health gate | ✅ | `deploy-aws.yml` |
 | Signed Android releases | 🟡 | Workflow ready; operator adds the signing secrets |
 | Branch protection on `main` | 🟡 | Operator enables it ([CI/CD](../reference/ci-cd.md#recommended-branch-protection-for-main)) |
@@ -50,7 +54,7 @@ Last reviewed: 2026-11.
 
 | Area | Status | Evidence / next step |
 |---|---|---|
-| Centralised logs | ✅ | CloudWatch `/civicfix/api`, 30 days |
+| Centralised logs, with a request id in every response | ✅ | CloudWatch `/civicfix/api`, 30 days ([Monitoring](monitoring.md)) |
 | Health endpoint | ✅ | `/health` checks the database |
 | Alarms and uptime monitoring | 🟡 | Recommended alarms in [Monitoring](monitoring.md#recommended-alarms); operator creates them |
 | Error tracking (e.g. Sentry) | ⬜ | Optional |

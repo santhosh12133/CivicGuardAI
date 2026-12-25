@@ -30,6 +30,7 @@ Every setting CivicFix reads, where it is set, and its default. Secrets are mark
 | `DATABASE_SSL` | `false` | `true` for hosted databases reached over the internet (Neon, Supabase, Render external URL) |
 | `DATABASE_SSL_CA` | — | PEM bundle used to verify the server certificate. The Docker image ships Amazon RDS's bundle at `/app/certs/rds-global-bundle.pem` |
 | `DATABASE_SSL_REJECT_UNAUTHORIZED` | `true` | `false` only for providers whose certificate Node cannot verify |
+| `DB_POOL_MAX` | `10` | Database connections per API instance. Keep instances × this well below the database's limit |
 | `TEST_DATABASE_URL` 🔒 | — | Disposable database for `npm test`. **Integration tests drop every table in it.** Tests never use `DATABASE_URL` |
 
 ### Public URLs
@@ -49,7 +50,8 @@ Every setting CivicFix reads, where it is set, and its default. Secrets are mark
 | `ACCESS_TOKEN_TTL` | `15m` | Access-token lifetime (`jsonwebtoken` syntax: `30s`, `15m`, `1h`) |
 | `REFRESH_TOKEN_DAYS` | `30` | Days a session lasts without use |
 | `RATE_LIMIT_MAX` | `300` | Requests per minute per IP, all endpoints. Staff behind one office connection share an IP |
-| `AUTH_RATE_LIMIT_MAX` | `30` | Requests per minute per IP on sign-in, refresh, code and reset endpoints |
+| `AUTH_RATE_LIMIT_MAX` | `30` | Requests per minute per IP on sign-in, refresh, code, reset and account endpoints |
+| `REPORTS_PER_HOUR` | `20` | Reports one account may send in an hour |
 
 ### Sign-in providers
 
@@ -72,6 +74,9 @@ All optional; each is off until configured. Setup: [Sign-in providers](../deploy
 | Variable | Default | Description |
 |---|---|---|
 | `GEOCODING_ENABLED` | `true` | `false` skips the Nominatim reverse-geocoding call and stores `Location (lat, lon)` |
+| `LOG_REQUESTS` | `true` in production | One log line per request: method, path, status, time and request id. No address, query string or user |
+| `SHUTDOWN_TIMEOUT_MS` | `9000` | How long a stopping API waits for requests in progress. Keep it below the host's own limit (Docker 10 s, ECS 30 s) |
+| `MALLOC_ARENA_MAX` | `2` in the Docker image | Set for the C library, not read by CivicFix. Keeps memory low while photos are processed |
 | `STAFF_PASSWORD` 🔒 | random | Only for `npm run create-staff`: use this password (12+ characters) instead of a generated one |
 
 ### Test only

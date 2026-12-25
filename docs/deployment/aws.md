@@ -65,7 +65,7 @@ After this, every push to `main` that changes `apps/api/`, `apps/admin/` or `inf
 The database is private, so accounts are created by a task that runs inside AWS:
 
 1. GitHub → **Actions → AWS admin task → Run workflow**.
-2. Task `create-staff`, your email and name, role `apps/admin`. Run.
+2. Task `create-staff`, your email and name, role `admin`. Run.
 3. When it finishes, open the AWS console → **Secrets Manager** → `civicfix/staff/<your email>` → **Retrieve secret value**. That's your password. It never appears in GitHub logs.
 4. Sign in at the admin portal address.
 
