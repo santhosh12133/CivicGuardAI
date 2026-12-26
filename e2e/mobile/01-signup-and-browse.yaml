@@ -7,7 +7,7 @@ name: Sign up, browse issues, filter by category, open an issue
 - extendedWaitUntil:
     visible: "Welcome back"
     timeout: 150000
-- assertVisible: "Server: .*"
+- assertVisible: "Change server"
 - takeScreenshot: 01-login
 - tapOn:
     id: "go-to-signup"
