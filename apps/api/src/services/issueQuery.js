@@ -1,5 +1,6 @@
-const { Op, col, literal, where: sqlWhere } = require('sequelize');
+const { Op, cast, col, literal, where: sqlWhere } = require('sequelize');
 const { OVERDUE_AFTER_DAYS, isStaff } = require('../utils/serializeIssue');
+const { today } = require('../utils/day');
 
 // Turns the query string of the issue list, map, counts and export into one
 // set of conditions, so that all of them always mean the same thing.
@@ -13,7 +14,7 @@ const MAX_UNPAGED = 1000;
 const overdueWhere = () => ({
   status: { [Op.ne]: 'Resolved' },
   [Op.or]: [
-    { due_date: { [Op.lt]: new Date().toISOString().slice(0, 10) } },
+    { due_date: { [Op.lt]: today() } },
     {
       due_date: null,
       created_at: { [Op.lt]: new Date(Date.now() - OVERDUE_AFTER_DAYS * 24 * 60 * 60 * 1000) },
@@ -37,6 +38,9 @@ const STAFF_SORTS = ['priority', 'urgency', 'due'];
 
 const escapeLike = (text) => text.replace(/[\\%_]/g, '\\$&');
 
+// The number people quote is the start of the id: CF-1A2B3C4D (referenceOf in the portal and the app).
+const REFERENCE = /^(?:cf-?)?([0-9a-f]{8})$/i;
+
 /** Every word must appear somewhere in the report (or, for staff, the reporter's name). */
 const searchWhere = (text, staff) =>
   text
@@ -45,6 +49,7 @@ const searchWhere = (text, staff) =>
     .slice(0, 8)
     .map((word) => {
       const pattern = { [Op.iLike]: `%${escapeLike(word)}%` };
+      const reference = REFERENCE.exec(word)?.[1].toLowerCase();
       return {
         [Op.or]: [
           { title: pattern },
@@ -52,6 +57,7 @@ const searchWhere = (text, staff) =>
           { address: pattern },
           sqlWhere(literal(`REPLACE("Issue"."category", '_', ' ')`), pattern),
           ...(staff ? [sqlWhere(col('reporter.name'), pattern)] : []),
+          ...(reference ? [sqlWhere(cast(col('Issue.id'), 'text'), { [Op.startsWith]: reference })] : []),
         ],
       };
     });

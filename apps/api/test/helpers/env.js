@@ -12,6 +12,8 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'civicguard-test-secret-0123456789abcdef0123456789';
 process.env.GEOCODING_ENABLED = 'false';
+// Tests count days in UTC; those about time zones set their own.
+process.env.TIME_ZONE = 'UTC';
 // Tests sign in many times from one address; one test checks the limit itself.
 process.env.AUTH_RATE_LIMIT_MAX = '100000';
 process.env.REPORTS_PER_HOUR = '100000';

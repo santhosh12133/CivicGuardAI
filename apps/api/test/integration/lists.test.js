@@ -208,3 +208,16 @@ test('an export longer than one batch has every issue once', async () => {
   assert.equal(entry.actor_id, admin.user.id);
   assert.equal(entry.details.rows, 1203);
 });
+
+// ---------------- report number ----------------
+
+test('search finds a report by the number people quote', async () => {
+  const wanted = await add({ title: 'Wanted' });
+  await add({ title: 'Other' });
+  const number = wanted.id.slice(0, 8);
+  for (const typed of [`CF-${number.toUpperCase()}`, `cf-${number}`, number, ` CF-${number} `]) {
+    assert.deepEqual(await titles(`q=${encodeURIComponent(typed)}`, staff), ['Wanted'], typed);
+  }
+  assert.deepEqual(await titles('q=CF-', staff), []);
+  assert.deepEqual(await titles(`q=CF-${number.slice(0, 4)}`, staff), []);
+});

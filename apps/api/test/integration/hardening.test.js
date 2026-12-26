@@ -1,8 +1,8 @@
-const { test, before, after } = require('node:test');
+const { test, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { startTestServer } = require('../helpers/server');
 const { makePhoto } = require('../helpers/photos');
-const { AuditEntry, OtpCode, Session, User } = require('../../src/models');
+const { AuditEntry, Issue, OtpCode, Session, User } = require('../../src/models');
 const { outbox } = require('../../src/services/notify');
 
 // What a careless or hostile client can send, and what happens when the same
@@ -182,4 +182,29 @@ test('a session that was signed out can not be renewed with the token before', a
   const { body } = await refresh(refreshToken);
   await post('/api/auth/logout', { refreshToken: body.refreshToken });
   assert.equal((await refresh(refreshToken)).status, 401);
+});
+
+// ---------------------------------------------------------------- the day where the city is
+
+test('just after midnight in India, today is the new day and yesterday is over', async () => {
+  const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const [utcToday, indianToday, indianTomorrow] = [day(0), day(1), day(2)];
+  process.env.TIME_ZONE = 'Asia/Kolkata';
+  mock.timers.enable({ apis: ['Date'], now: Date.parse(`${utcToday}T19:50:00Z`) }); // 1:20 am in India
+  try {
+    const admin = await api.createUser('admin');
+    const issue = await Issue.create({ title: 'Pipe leaking', description: 'Water', category: 'water_supply', latitude: 12.97, longitude: 77.59, user_id: admin.user.id });
+    const change = (json, path = '') => api.request(path ? 'POST' : 'PUT', `/api/issues/${issue.id}${path}`, { token: admin.token, json });
+
+    assert.equal((await change({ due_date: utcToday })).body.is_overdue, true);
+    const overdue = await api.request('GET', '/api/issues?overdue=true', { token: admin.token });
+    assert.deepEqual(overdue.body.map((row) => row.id), [issue.id]);
+    assert.equal((await change({ due_date: indianToday })).body.is_overdue, false);
+
+    assert.equal((await change({ agency: 'BWSSB', sent_on: indianTomorrow }, '/handover')).status, 400);
+    assert.equal((await change({ agency: 'BWSSB', sent_on: indianToday }, '/handover')).status, 201);
+  } finally {
+    mock.timers.reset();
+    process.env.TIME_ZONE = 'UTC';
+  }
 });

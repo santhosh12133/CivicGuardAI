@@ -11,6 +11,7 @@ const {
 } = require('../utils/serializeIssue');
 const { reverseGeocode } = require('../utils/geocoding');
 const { toCsvRow, CSV_BOM } = require('../utils/csv');
+const { today } = require('../utils/day');
 const { deleteUnusedPhotos } = require('../services/photoUses');
 const { withUpload } = require('../middleware/upload');
 const { PHOTO_NOT_PROCESSED, storeUpload } = require('../services/uploads');
@@ -274,7 +275,7 @@ const exportIssues = async (req, res, next) => {
     });
 
     res.set('Content-Type', 'text/csv; charset=utf-8');
-    res.set('Content-Disposition', `attachment; filename="civicfix-issues-${isoDate(new Date())}.csv"`);
+    res.set('Content-Disposition', `attachment; filename="civicfix-issues-${today()}.csv"`);
     res.set('Cache-Control', 'no-store');
     res.write(CSV_BOM + toCsvRow(CSV_COLUMNS.map(([name]) => name)));
 
@@ -369,7 +370,7 @@ const getStats = async (req, res, next) => {
     if ([req.query.from, req.query.to].some((day) => day && !isDay(day))) {
       return res.status(400).json({ message: 'from and to must be dates (YYYY-MM-DD)' });
     }
-    const to = req.query.to || isoDate(new Date());
+    const to = req.query.to || today(tz);
     const from = req.query.from || isoDate(new Date(Date.parse(`${to}T00:00:00Z`) - 29 * 24 * 60 * 60 * 1000));
     const days = (Date.parse(to) - Date.parse(from)) / (24 * 60 * 60 * 1000) + 1;
     if (days < 1 || days > MAX_RANGE_DAYS) {

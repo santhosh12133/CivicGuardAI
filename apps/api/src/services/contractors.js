@@ -1,5 +1,6 @@
 const { QueryTypes } = require('sequelize');
 const { sequelize } = require('../models');
+const { today } = require('../utils/day');
 
 // How well the repairs of each contractor hold, compared with what could be
 // expected on such roads. A place that was reported many times before fails
@@ -84,11 +85,11 @@ const worksNear = async ({ latitude, longitude, jobCode = null, category = null 
   const metres = 'sqrt(power((w.latitude - :latitude) * 111320, 2) + power((w.longitude - :longitude) * 111320 * cos(radians(:latitude)), 2))';
   return sequelize.query(
     `SELECT w.id, w.job_code, w.contractor, w.category, w.description, w.address, w.completed_on, w.liable_until,
-            w.liable_until >= CURRENT_DATE AS liable, ${placed ? `round(${metres})` : 'NULL'} AS distance_m
+            w.liable_until >= CAST(:today AS date) AS liable, ${placed ? `round(${metres})` : 'NULL'} AS distance_m
        FROM works w
       WHERE (${jobCode ? 'w.job_code = :jobCode' : 'false'} OR ${placed ? `(w.latitude BETWEEN :latitude - 0.001 AND :latitude + 0.001 AND w.longitude BETWEEN :longitude - 0.001 AND :longitude + 0.001 AND ${metres} <= 60)` : 'false'})
       ORDER BY ${jobCode ? 'w.job_code = :jobCode DESC,' : ''} (w.category IS NOT DISTINCT FROM :category) DESC, w.completed_on DESC LIMIT 5`,
-    { type: QueryTypes.SELECT, replacements: { latitude: placed ? Number(latitude) : null, longitude: placed ? Number(longitude) : null, jobCode, category } }
+    { type: QueryTypes.SELECT, replacements: { latitude: placed ? Number(latitude) : null, longitude: placed ? Number(longitude) : null, jobCode, category, today: today() } }
   );
 };
 

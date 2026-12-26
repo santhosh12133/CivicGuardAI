@@ -21,6 +21,7 @@ const { refreshUrgency, urgencyLater } = require('../services/urgency');
 const helper = require('../services/helper');
 const audit = require('../services/audit');
 const { CSV_BOM, toCsvRow } = require('../utils/csv');
+const { today } = require('../utils/day');
 const { Refusal, handle } = require('../utils/requests');
 const { forLog } = require('../config/logger');
 
@@ -170,7 +171,7 @@ const exportRecords = handle(async (req, res) => {
   await audit.record(audit.ACTIONS.CITY_EXPORTED, {
     actorId: req.user.userId, target: { type: 'city_records', id: 'list', label: 'City records' }, details: { rows: rows.length, filters: req.query },
   });
-  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="places-to-check-${new Date().toISOString().slice(0, 10)}.csv"` });
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="places-to-check-${today()}.csv"` });
   return res.send(CSV_BOM + toCsvRow(EXPORT_COLUMNS.map(([name]) => name)) + rows.map((row) => toCsvRow(EXPORT_COLUMNS.map(([, value]) => value(row)))).join(''));
 });
 
@@ -314,9 +315,8 @@ const withRecord = (work) => handle(async (req, res) => {
 const handOverRecord = withRecord(async ({ req, record, transaction }) => {
   if (record.handed_over === 'open') throw new Refusal(409, 'Another agency already has this complaint.');
   if (record.issue_id) throw new Refusal(409, 'An issue was opened for this place. Pass that on instead.');
-  const today = new Date().toISOString().slice(0, 10);
-  const sentOn = req.body.sent_on || today;
-  if (sentOn > today) throw new Refusal(400, 'The day it was sent can not be in the future.');
+  const sentOn = req.body.sent_on || today();
+  if (sentOn > today()) throw new Refusal(400, 'The day it was sent can not be in the future.');
   const details = { agency: words(req.body.agency), reference: words(req.body.reference), sent_on: sentOn };
   await Handover.create({ record_id: record.id, ...details, note: words(req.body.note), created_by: req.user.userId }, { transaction });
   await record.update({ handed_over: 'open' }, { transaction });
@@ -437,7 +437,7 @@ const listRain = handle(async (req, res) => {
 });
 const addRain = handle(async (req, res) => {
   const { day } = req.body;
-  if (day > new Date().toISOString().slice(0, 10)) throw new Refusal(400, 'This day has not come yet.');
+  if (day > today()) throw new Refusal(400, 'This day has not come yet.');
   const saved = await saveRain({ day, mm: Number(req.body.mm), source: 'staff' });
   await audit.record(audit.ACTIONS.RAIN_RECORDED, { actorId: req.user.userId, target: { type: 'rain', id: day, label: day }, details: { mm: saved.mm } });
   const planned = await planRainVisits();

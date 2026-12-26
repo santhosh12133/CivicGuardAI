@@ -79,6 +79,7 @@ All optional; each is off until configured. Setup: [Sign-in providers](../deploy
 | `RAIN_URL` | — | Daily rain in mm from a weather service, asked once a day: a URL, with `{lat}` and `{lon}` for the middle of the city, that answers as [Open-Meteo](https://open-meteo.com) does (`daily.time`, `daily.precipitation_sum`), e.g. `https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&daily=precipitation_sum&past_days=3&forecast_days=1&timezone=Asia%2FKolkata`. Check its terms: Open-Meteo's free address is for non-commercial use. Empty: staff enter the rain or send a file |
 | `RANDOM_CHECK_ONE_IN` | `10` | How many repairs there are for each one that is looked at early at random. `0`: none |
 | `GEOCODING_ENABLED` | `true` | `false` skips the Nominatim reverse-geocoding call and stores `Location (lat, lon)` |
+| `TIME_ZONE` | `Asia/Kolkata` | Where the city is. Decides when a day begins: due dates, planned visits, "today" in forms |
 | `LOG_REQUESTS` | `true` in production | One log line per request: method, path, status, time and request id. No address, query string or user |
 | `SHUTDOWN_TIMEOUT_MS` | `9000` | How long a stopping API waits for requests in progress. Keep it below the host's own limit (Docker 10 s, ECS 30 s) |
 | `MALLOC_ARENA_MAX` | `2` in the Docker image | Set for the C library, not read by CivicFix. Keeps memory low while photos are processed |

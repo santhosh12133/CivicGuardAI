@@ -1,5 +1,6 @@
 const { User, IssueUpdate } = require('../models');
 const { responsibleFor } = require('../services/repairs');
+const { today } = require('./day');
 
 const STAFF_ROLES = ['staff', 'admin'];
 // Triage and evidence details are internal: citizens and the public don't see them.
@@ -49,7 +50,6 @@ const serializeUpdate = (update, viewer) => {
 };
 
 const OVERDUE_AFTER_DAYS = 7;
-const today = () => new Date().toISOString().slice(0, 10);
 
 /**
  * Unresolved and past its due date; without a due date, unresolved for more than

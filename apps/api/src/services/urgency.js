@@ -1,5 +1,6 @@
 const { QueryTypes } = require('sequelize');
 const { sequelize } = require('../models');
+const { today } = require('../utils/day');
 
 // How urgent an open issue looks, 0 to 100, with the reasons in words. It only
 // suggests a priority: staff decide. The points are here in one place so that
@@ -57,8 +58,8 @@ const refreshUrgency = async (issueIds = null, { transaction } = {}) => {
   if (issueIds && !issueIds.length) return 0;
   const rows = await sequelize.query(
     `SELECT i.id, i.category, i.support_count, i.urgency, i.urgency_reasons,
-            CASE WHEN i.responsible_type = 'contractor' AND i.liable_until IS NOT NULL THEN i.liable_until - CURRENT_DATE END AS liable_days,
-            CURRENT_DATE - i.created_at::date AS age_days,
+            CASE WHEN i.responsible_type = 'contractor' AND i.liable_until IS NOT NULL THEN i.liable_until - CAST(:today AS date) END AS liable_days,
+            CAST(:today AS date) - i.created_at::date AS age_days,
             ${nearest('school', NEAR_M)} AS school, ${nearest('hospital', HOSPITAL_M)} AS hospital, ${nearest('bus_stop', NEAR_M)} AS bus_stop,
             (SELECT COUNT(*) FROM repair_checks c WHERE c.issue_id = i.id AND c.result = 'failed') AS failed_repairs,
             (SELECT COUNT(*) FROM issues o WHERE o.id <> i.id AND o.category = i.category AND ${box('o', 50)} AND ${metresTo('o')} <= 50
@@ -66,7 +67,7 @@ const refreshUrgency = async (issueIds = null, { transaction } = {}) => {
             COALESCE((SELECT (c.comparison->>'same_place')::boolean AND (c.comparison->>'changed_share')::real >= 0.02 FROM repair_checks c
                 WHERE c.issue_id = i.id AND c.comparison IS NOT NULL ORDER BY c.checked_at DESC LIMIT 1), false) AS growth
        FROM issues i WHERE i.status <> 'Resolved' ${issueIds ? 'AND i.id IN (:issueIds)' : ''}`,
-    { type: QueryTypes.SELECT, replacements: { issueIds }, transaction }
+    { type: QueryTypes.SELECT, replacements: { issueIds, today: today() }, transaction }
   );
   const changed = [];
   for (const row of rows) {
@@ -82,7 +83,7 @@ const refreshUrgency = async (issueIds = null, { transaction } = {}) => {
   }
   await sequelize.query(
     `UPDATE issues SET urgency = NULL, urgency_reasons = NULL WHERE status = 'Resolved' AND urgency IS NOT NULL ${issueIds ? 'AND id IN (:issueIds)' : ''}`,
-    { replacements: { issueIds }, transaction }
+    { replacements: { issueIds, today: today() }, transaction }
   );
   return changed.length;
 };

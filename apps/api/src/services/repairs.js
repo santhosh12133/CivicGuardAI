@@ -1,6 +1,7 @@
 const { randomInt } = require('crypto');
 const { Op, QueryTypes } = require('sequelize');
 const { sequelize, RepairAnswer, RepairCheck } = require('../models');
+const { addDays, dayOf } = require('../utils/day');
 
 // What happens after "Resolved": planned visits to see whether the repair
 // held, and who has to act when it did not. The letters are in drafts.js.
@@ -15,8 +16,7 @@ const RANDOM_AFTER_DAYS = [3, 22]; // from 3 to 21 days after the repair
 const RESPONSIBLE_TYPES = ['contractor', 'agency', 'city'];
 const SAME_SPOT_M = 50;
 
-const isoDate = (date) => new Date(date).toISOString().slice(0, 10);
-const addDays = (date, days) => isoDate(new Date(date).getTime() + days * DAY);
+const isoDate = dayOf;
 
 // ---------------------------------------------------------------- planning
 
