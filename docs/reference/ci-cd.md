@@ -26,7 +26,7 @@ flowchart LR
 | `apps/api` | PostgreSQL 17 service → `npm ci` → `node --check server.js` → `npm test` (unit + integration against `TEST_DATABASE_URL`) |
 | `helper` | Python 3.13 → models → `pytest` → `docker build` → starts the image without privileges and checks the key and one photo |
 | `apps/admin` | `npm ci` → `npm run lint` → `npm run build` (with a placeholder `VITE_API_URL`) |
-| `apps/mobile` | `npm ci` → `npx expo config --type public` (validates the Expo configuration) |
+| `apps/mobile` | `npm ci` → `npx expo config --type public` (validates the Expo configuration) → `npm test` (the API client against a local HTTP server) |
 | `infra` | `cfn-lint` on `infra/aws/*.yml` → `actionlint` on the workflows → `docker build` of the API image → checks the image starts and contains the RDS CA bundle |
 
 ## End-to-end (`e2e.yml`)

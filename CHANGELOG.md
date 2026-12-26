@@ -4,6 +4,24 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Security
+
+- When the database refused a statement, the log could contain its values: names, email addresses and password hashes. It now says what went wrong without them. **Delete logs from before this version, or keep them as confidential as the database.**
+- Wrong passwords and codes sent at the same moment count one by one. Before, more than the five allowed could be tried. Several requests at once for a code send one message.
+- An update with a photo is checked like any other. Before, a wrong field could empty an issue's title or store any text as a photo address.
+- Other sites can't show the portal in a frame.
+- **Android app:** no permission to record audio, and sign-ins are not part of the phone's cloud backup. Updated libraries.
+
+### Fixed
+
+- Losing the connection, or a busy server, while a session is renewed no longer signs people out of the app and the portal. A phone that lost the reply can ask again for two minutes ([ADR 0010](docs/architecture/decisions/0010-retry-time-for-refresh-tokens.md)).
+- Several open tabs of the portal no longer end each other's session.
+- Text that is too long, days that don't exist and other wrong values get a `400` that says so, not a `500`. The same registration sent twice gets a `409`.
+
+### Changed
+
+- **API:** a title has up to 255 characters, a description up to 5,000, a name up to 100.
+
 ## [1.3.0] - 2026-12-25
 
 CivicFix can now work beside the city's own complaint system, from its files. What it can and cannot tell, with measured results: [City records](docs/architecture/city-records.md).

@@ -81,7 +81,7 @@ Every successful sign-in returns two tokens:
 | `token` (access) | `ACCESS_TOKEN_TTL`, default 15 minutes | Sent on every request |
 | `refreshToken` | `REFRESH_TOKEN_DAYS`, default 30 days | Sent only to `POST /api/auth/refresh` to get a new pair |
 
-Each access token belongs to a server-side session. Signing out, changing or resetting a password, or an admin resetting it ends sessions immediately; a token of an ended session gets `401` with `code: "SESSION_ENDED"`. An expired access token gets `401` with `code: "TOKEN_EXPIRED"` — the admin portal and app then call `/refresh` once and retry. Refresh tokens rotate: each one works once. Presenting an already-used refresh token is treated as theft and ends every session of that account.
+Each access token belongs to a server-side session. Signing out, changing or resetting a password, or an admin resetting it ends sessions immediately; a token of an ended session gets `401` with `code: "SESSION_ENDED"`. An expired access token gets `401` with `code: "TOKEN_EXPIRED"` — the admin portal and app then call `/refresh` once and retry. Refresh tokens rotate: each renewal returns a new one. The one just replaced works for two more minutes, so a client that lost the reply can ask again. Any older one is treated as stolen and ends every session of that account. Only a `401` from `/refresh` means that the session is over; after a lost connection or a `5xx`, keep the tokens and try again later.
 
 Five wrong passwords in a row lock the account for 15 minutes (`429`, `code: "ACCOUNT_LOCKED"`). Sign-in, code and reset endpoints are limited to `AUTH_RATE_LIMIT_MAX` requests per minute per IP.
 
@@ -97,7 +97,7 @@ Public. Which sign-in methods this server has switched on, so clients only show 
 
 ### POST `/api/auth/register`
 
-Creates a citizen account. Body `{ name, email, password }` (password 8+ characters). `201 { user, token, refreshToken }`; `409` if the email is taken. Staff and admin accounts cannot be self-registered.
+Creates a citizen account. Body `{ name, email, password }` (name up to 100 characters, password 8+). `201 { user, token, refreshToken }`; `409` if the email is taken. Staff and admin accounts cannot be self-registered.
 
 ### POST `/api/auth/login`
 
@@ -107,7 +107,7 @@ Body `{ email, password }` (email is case-insensitive). `200 { user, token, refr
 
 ### POST `/api/auth/refresh`
 
-Body `{ refreshToken }`. Returns a new `{ user, token, refreshToken }`; the old refresh token stops working. `401` if it is unknown, expired, revoked or reused.
+Body `{ refreshToken }`. Returns a new `{ user, token, refreshToken }`; the old refresh token stops working two minutes later. `401` if it is unknown, expired, revoked or reused.
 
 ### POST `/api/auth/logout`
 
@@ -350,14 +350,14 @@ Form fields:
 
 | Field | Type | Requirement | Notes |
 |---|---|---|---|
-| `title` | string | required | Non-empty after trimming |
-| `description` | string | required | Non-empty after trimming |
+| `title` | string | required | Non-empty after trimming, up to 255 characters |
+| `description` | string | required | Non-empty after trimming, up to 5,000 characters |
 | `latitude` | decimal | required | -90 to 90 |
 | `longitude` | decimal | required | -180 to 180 |
 | `status` | enum | optional | Only `Open` is accepted; any other value returns `400`. New issues always start `Open`, and only staff/admin can change status (via `PUT`) |
 | `category` | string | optional | A category id; defaults to `other` |
 | `image` | file | optional by route, strongly preferred | Validated by Multer/evidence pipeline |
-| `photo_url` | URL | optional | Backward-compatible fallback |
+| `photo_url` | URL | optional | Backward-compatible fallback; `http` or `https`, up to 255 characters |
 | `client_ref` | UUID | optional, recommended | Made up by the app for each report. Sending the same one again returns the report already saved, with `200`, instead of a second one |
 
 Example cURL:
@@ -556,6 +556,10 @@ The API limits multipart uploads to one file and 10 MB and restricts accepted im
 - Other multipart mistakes (more than one file, unexpected field name) return `400`.
 - An image that cannot be decoded returns `400`.
 - Stored photos are always JPEG, at most 2,048 px on the longer side, with a 480 px copy at `/uploads/<name>?size=thumb`.
+
+### Dates
+
+Days are `YYYY-MM-DD` and must exist: `2026-02-31` returns `400`.
 
 ### Query strings
 

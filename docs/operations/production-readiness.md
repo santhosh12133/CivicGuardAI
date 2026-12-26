@@ -9,10 +9,10 @@ Last reviewed: 2026-12.
 | Area | Status | Evidence / next step |
 |---|---|---|
 | Authentication: hashed passwords, lockout, rate limits | ✅ | `auth.test.js`, `sessions.test.js` |
-| Revocable sessions, refresh rotation, sign-out everywhere | ✅ | `sessions.test.js`, Playwright session tests |
+| Revocable sessions, refresh rotation, sign-out everywhere | ✅ | `sessions.test.js`, `hardening.test.js`, `apps/mobile/test`, Playwright session tests |
 | Password reset, phone and Google sign-in | 🟡 | Implemented and tested; operator must configure SES, SNS (DLT) and Google ([Sign-in providers](../deployment/sign-in-providers.md)) |
 | Role-based access for every endpoint | ✅ | `issues.test.js`, `features.test.js` |
-| Input validation and upload limits | ✅ | `app.test.js`, `evidence.test.js` |
+| Input validation and upload limits | ✅ | `app.test.js`, `hardening.test.js`, `evidence.test.js` |
 | Evidence checks (date, GPS, metadata, duplicates) | ✅ | `evidence.test.js`, Android flow `03-report-issue` |
 | Photos survive restarts and redeploys | ✅ | Stored in PostgreSQL ([ADR 0003](../architecture/decisions/0003-store-photos-in-postgresql.md)) |
 | Schema upgrades on existing databases | ✅ | `schema.test.js`; additive-only rule |
@@ -54,7 +54,7 @@ Last reviewed: 2026-12.
 | Area | Status | Evidence / next step |
 |---|---|---|
 | CI on every change | ✅ | `ci.yml` |
-| End-to-end tests on every PR | ✅ | `e2e.yml` (42 portal tests, 9 Android flows) |
+| End-to-end tests on every PR | ✅ | `e2e.yml` (44 portal tests, 9 Android flows) |
 | Automated deploy with health gate | ✅ | `deploy-aws.yml` |
 | Signed Android releases | 🟡 | Workflow ready; operator adds the signing secrets |
 | Branch protection on `main` | 🟡 | Operator enables it ([CI/CD](../reference/ci-cd.md#recommended-branch-protection-for-main)) |

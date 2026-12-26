@@ -55,10 +55,12 @@ sequenceDiagram
   A->>D: store sha256(R2), move sha256(R1) to previous_hashes
   A-->>C: { token, refreshToken: R2 }
   C->>A: retry GET /api/issues (new token)
-  Note over C,A: If R1 is ever presented again, it was copied:<br/>every session of that user is revoked.
+  Note over C,A: R1 works for two more minutes, in case the reply was lost.<br/>Presented later, it was copied: every session of that user is revoked.
 ```
 
-Both clients renew at most once at a time (a single in-flight refresh shared by concurrent requests) and retry the original request once. If renewal fails, the user is sent to the sign-in screen.
+Both clients renew at most once at a time (a single in-flight refresh shared by concurrent requests; in the portal also across tabs, with the browser's Web Locks) and retry the original request once. The user is sent to the sign-in screen only when the server answers the renewal with `401`. A lost connection or a busy server keeps the session.
+
+Why a replaced token works for a short time, and what that costs: [ADR 0010](decisions/0010-retry-time-for-refresh-tokens.md).
 
 ### Ending sessions
 
@@ -80,7 +82,7 @@ Because every request checks the session, a revoked session stops working immedi
 
 - Passwords: bcrypt (cost 10), minimum 8 characters. Emails are stored and compared in lower case.
 - Wrong email and wrong password give the same `401` message, so accounts cannot be discovered by trying emails.
-- **Lockout:** five wrong passwords in a row lock the account for 15 minutes (`429 ACCOUNT_LOCKED`). A successful sign-in resets the counter.
+- **Lockout:** five wrong passwords in a row lock the account for 15 minutes (`429 ACCOUNT_LOCKED`). A successful sign-in resets the counter. Each try is counted before the password is checked, so guesses sent at the same moment count as well.
 - Staff accounts created by an admin get a random one-time password shown once.
 
 ### One-time codes
@@ -93,7 +95,7 @@ Used for password reset (email), phone sign-in (SMS) and the Google hand-over. I
 | `phone_login` | 6 digits, by SMS | 10 min | Same |
 | `google_login` | random, in a redirect URL | 2 min | One use |
 
-Codes are stored as SHA-256 hashes, are single-use, and issuing a new code invalidates older unused ones for the same target. "Forgot password" always answers with the same message whether or not the email exists.
+Tries are counted before the code is compared, and codes for one person are issued one at a time, so requests sent at the same moment can't get around the limits. Codes are stored as SHA-256 hashes, are single-use, and issuing a new code invalidates older unused ones for the same target. "Forgot password" always answers with the same message whether or not the email exists.
 
 ### Phone number
 

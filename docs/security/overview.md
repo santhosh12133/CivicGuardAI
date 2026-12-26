@@ -56,7 +56,8 @@ Details: [Authentication](../architecture/authentication.md).
 - CORS allow-list (`CORS_ORIGINS`); credentials are bearer tokens, not cookies, so CSRF does not apply.
 - The portal's Content-Security-Policy lets the browser run only the portal's own scripts and send data only to the API.
 - Headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, no `X-Powered-By`. In front of it, Caddy sends `Referrer-Policy: strict-origin-when-cross-origin` for the portal: other sites see only the site address, and OpenStreetMap, which refuses tile requests without a referrer, can serve the map.
-- Errors: 5xx details hidden in production. Each response carries a request id that leads to the log line.
+- The portal can't be shown inside another site: Caddy, Vercel (`apps/admin/vercel.json`) and CloudFront send `X-Frame-Options`.
+- Errors: 5xx details hidden in production; database errors are logged without their values. Each response carries a request id that leads to the log line.
 
 ### Accountability
 

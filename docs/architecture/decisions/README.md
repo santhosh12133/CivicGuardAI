@@ -13,6 +13,7 @@ Significant technical decisions are recorded here, one file per decision, so fut
 | [0007](0007-aws-ecs-express-and-github-oidc.md) | Deploy to AWS with ECS Express Mode, deployed by GitHub Actions through OIDC | Accepted |
 | [0008](0008-sessions-with-rotating-refresh-tokens.md) | Short-lived access tokens with server-side sessions and rotating refresh tokens | Accepted |
 | [0009](0009-provider-calls-without-sdks.md) | Call SES, SNS and Google without SDKs | Accepted |
+| [0010](0010-retry-time-for-refresh-tokens.md) | A replaced refresh token works for two more minutes | Accepted |
 
 ## Adding a decision
 
