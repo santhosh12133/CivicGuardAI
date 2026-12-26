@@ -21,6 +21,8 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 ### Fixed
 
 - **The day begins at midnight in the city, not in London.** In India, before 5:30 in the morning, "today" was refused as a day in the future, and issues became overdue five and a half hours late. `TIME_ZONE` sets another city.
+- The overview failed with an error on computers in India when PostgreSQL ran on a newer system: browsers call the time zone "Asia/Calcutta", a name such systems no longer know.
+- **Android app:** *Sign out on all devices* did nothing when the app had not been used for 15 minutes.
 - Losing the connection, or a busy server, while a session is renewed no longer signs people out of the app and the portal. A phone that lost the reply can ask again for two minutes ([ADR 0010](docs/architecture/decisions/0010-retry-time-for-refresh-tokens.md)).
 - Several open tabs of the portal no longer end each other's session.
 - Text that is too long, days that don't exist and other wrong values get a `400` that says so, not a `500`. The same registration sent twice gets a `409`.
