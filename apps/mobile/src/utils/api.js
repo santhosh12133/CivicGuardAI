@@ -176,7 +176,8 @@ api.interceptors.response.use(
   async (error) => {
     // Expired access token: renew it with the refresh token and try again.
     const config = error.config || {};
-    const isAuthCall = /\/api\/auth\/(login|register|refresh|logout|password|otp|google)/.test(config.url || "");
+    // Not logout-all: that one needs a valid access token like any other request.
+    const isAuthCall = /\/api\/auth\/(login|register|refresh|logout|password|otp|google)(\/|$)/.test(config.url || "");
     if (error.response?.status === 401 && error.response.data?.code === "TOKEN_EXPIRED" && !config._retried && !isAuthCall) {
       let token;
       try {

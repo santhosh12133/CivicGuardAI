@@ -85,3 +85,15 @@ test('a session the server has ended leads to the login screen', async () => {
   await assert.rejects(client.default.get('/api/issues'), /session has expired/);
   assert.equal(signedOut, 2);
 });
+
+test('signing out on all devices works after the access token has expired', async () => {
+  answerRefresh = (reply) => reply(200, { token: 'new', refreshToken: 'refresh-2' });
+  const { data } = await client.default.post('/api/auth/logout-all');
+  assert.equal(data.ok, true);
+  assert.equal(refreshes, 1);
+});
+
+test('a wrong password is not mistaken for an expired session', async () => {
+  await assert.rejects(client.default.post('/api/auth/login', {}));
+  assert.equal(refreshes, 0);
+});
