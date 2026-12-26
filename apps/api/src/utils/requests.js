@@ -1,5 +1,12 @@
 const { validationResult } = require('express-validator');
 
+/** Whether a text is a day that exists, as YYYY-MM-DD: 2026-02-31 is not. */
+const isDay = (text) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const time = Date.parse(`${text}T00:00:00Z`);
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === text;
+};
+
 /** Answers the request itself and returns true when something in it is wrong. */
 const invalid = (req, res) => {
   const errors = validationResult(req);
@@ -25,4 +32,4 @@ const handle = (work) => async (req, res, next) => {
   }
 };
 
-module.exports = { Refusal, handle, invalid };
+module.exports = { Refusal, handle, invalid, isDay };

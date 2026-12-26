@@ -19,20 +19,29 @@ const PHONE = /^\+[1-9]\d{7,14}$/;
 
 // Public registration intentionally creates citizen accounts only.
 // Staff/admin accounts must be provisioned through an administrative process.
+const nameRule = body('name')
+  .isString()
+  .withMessage('Name is required')
+  .trim()
+  .notEmpty()
+  .withMessage('Name is required')
+  .isLength({ max: 100 })
+  .withMessage('Name must be 100 characters or fewer');
+
 const registerValidation = [
-  body('name').trim().notEmpty().withMessage('Name is required'),
+  nameRule,
   body('email').isEmail().withMessage('Valid email is required'),
-  body('password').isLength({ min: 8 }).withMessage('Password must be at least 8 characters long'),
+  body('password').isString().isLength({ min: 8 }).withMessage('Password must be at least 8 characters long'),
   body('role').optional().equals('citizen').withMessage('Public registration is limited to the citizen role'),
 ];
 
 const loginValidation = [
   body('email').isEmail().withMessage('Valid email is required'),
-  body('password').notEmpty().withMessage('Password is required'),
+  body('password').isString().notEmpty().withMessage('Password is required'),
 ];
 
 const newPasswordRule = (field) =>
-  body(field).isLength({ min: 8 }).withMessage('New password must be at least 8 characters long');
+  body(field).isString().isLength({ min: 8 }).withMessage('New password must be at least 8 characters long');
 
 const phoneRule = body('phone')
   .trim()
@@ -95,7 +104,7 @@ router.post(
   '/staff',
   requireAuth,
   authorizeRoles('admin'),
-  body('name').trim().notEmpty().withMessage('Name is required'),
+  nameRule,
   body('email').isEmail().withMessage('Valid email is required'),
   body('role').isIn(['staff', 'admin']).withMessage('Role must be staff or admin'),
   auth.createStaff

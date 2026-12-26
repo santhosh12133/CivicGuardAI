@@ -1,12 +1,17 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { Op } = require('sequelize');
-const { Session } = require('../models');
+const { Session, sequelize } = require('../models');
 
 // Access tokens (JWT) are short-lived; the refresh token keeps a device signed
 // in and is rotated on every use.
 const ACCESS_TOKEN_TTL = process.env.ACCESS_TOKEN_TTL || '15m';
 const REFRESH_TOKEN_DAYS = Number(process.env.REFRESH_TOKEN_DAYS || 30);
+// A phone that loses the reply to a renewal only has its old refresh token, and
+// so does a second tab that asks at the same moment. For this long after a
+// renewal the token just replaced still works, instead of looking stolen. It
+// covers the app's own time-out of 90 seconds.
+const REFRESH_RETRY_MS = 120 * 1000;
 
 const hash = (value) => crypto.createHash('sha256').update(value).digest('hex');
 const newRefreshToken = () => crypto.randomBytes(32).toString('base64url');
@@ -50,8 +55,8 @@ const revokeAllSessions = async (userId, { except } = {}) => {
 
 /**
  * Exchanges a refresh token for new tokens (rotation). Presenting a token
- * that was already rotated away means it was copied, so all of the user's
- * sessions are revoked.
+ * that was rotated away earlier (see REFRESH_RETRY_MS) means it was copied, so
+ * all of the user's sessions are revoked.
  *
  * @returns {Promise<{ token, refreshToken, expiresIn, sessionId } | { error: string }>}
  */
@@ -59,29 +64,49 @@ const refreshSession = async (refreshToken, loadUser, req) => {
   if (!refreshToken || typeof refreshToken !== 'string') return { error: 'invalid' };
   const tokenHash = hash(refreshToken);
 
-  const session = await Session.findOne({ where: { refresh_token_hash: tokenHash } });
-  if (!session) {
-    const reused = await Session.findOne({ where: { previous_hashes: { [Op.contains]: [tokenHash] } } });
-    if (reused) {
-      await revokeAllSessions(reused.user_id);
-      return { error: 'reused' };
-    }
-    return { error: 'invalid' };
-  }
-  if (session.revoked_at || session.expires_at < new Date()) return { error: 'expired' };
+  const attributes = ['id'];
+  const found =
+    (await Session.findOne({ where: { refresh_token_hash: tokenHash }, attributes })) ||
+    (await Session.findOne({ where: { previous_hashes: { [Op.contains]: [tokenHash] } }, attributes }));
+  if (!found) return { error: 'invalid' };
 
-  const user = await loadUser(session.user_id);
-  if (!user) return { error: 'invalid' };
+  const result = await sequelize.transaction(async (transaction) => {
+    // Locked, so that renewals of one session follow each other.
+    const session = await Session.findByPk(found.id, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!session) return { error: 'invalid' };
 
-  const next = newRefreshToken();
-  await session.update({
-    refresh_token_hash: hash(next),
-    previous_hashes: [...(session.previous_hashes || []), tokenHash].slice(-20),
-    last_used_at: new Date(),
-    ...clientInfo(req),
+    const previous = session.previous_hashes || [];
+    const isCurrent = session.refresh_token_hash === tokenHash;
+    const isRetry = !isCurrent && previous.at(-1) === tokenHash && Date.now() - session.last_used_at < REFRESH_RETRY_MS;
+    if (!isCurrent && !isRetry) return { reusedBy: session.user_id };
+    if (session.revoked_at || session.expires_at < new Date()) return { error: 'expired' };
+
+    const user = await loadUser(session.user_id, { transaction });
+    if (!user) return { error: 'invalid' };
+
+    const next = newRefreshToken();
+    await session.update(
+      {
+        refresh_token_hash: hash(next),
+        // The token to compare a retry with stays last. The one a retry
+        // replaces counts as copied if it ever turns up.
+        previous_hashes: (isRetry
+          ? [...previous.slice(0, -1), session.refresh_token_hash, tokenHash]
+          : [...previous, tokenHash]
+        ).slice(-20),
+        // A retry does not start the time again.
+        ...(isCurrent && { last_used_at: new Date() }),
+        ...clientInfo(req),
+      },
+      { transaction }
+    );
+    const token = accessTokenFor(user, session);
+    return { token, refreshToken: next, expiresIn: expiresInSeconds(token), sessionId: session.id };
   });
-  const token = accessTokenFor(user, session);
-  return { token, refreshToken: next, expiresIn: expiresInSeconds(token), sessionId: session.id };
+
+  if (!result.reusedBy) return result;
+  await revokeAllSessions(result.reusedBy);
+  return { error: 'reused' };
 };
 
 /** Ends the session a refresh token belongs to (sign out). */

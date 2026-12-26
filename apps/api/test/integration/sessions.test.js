@@ -74,7 +74,9 @@ test('reusing an old refresh token ends every session of that account', async ()
   const first = await refresh(phone.refreshToken);
   assert.equal(first.status, 200);
 
-  // Someone replays the original (already rotated) refresh token.
+  // Someone replays the original (already rotated) refresh token, after the
+  // short time in which a phone may repeat a renewal (hardening.test.js).
+  await Session.update({ last_used_at: new Date(Date.now() - 121_000) }, { where: { id: jwt.decode(first.body.token).sid } });
   const replay = await refresh(phone.refreshToken);
   assert.equal(replay.status, 401);
   assert.match(replay.body.message, /used from somewhere else/);

@@ -46,13 +46,18 @@ const issueIdValidation = [
   param('id').isUUID().withMessage('Issue id must be a valid UUID'),
 ];
 
+// The app allows 120 and 2000 characters. The database holds 255 for a title and an address.
+const TITLE_MAX = 255;
+const DESCRIPTION_MAX = 5000;
+const isPhotoUrl = (field) => field.isString().isLength({ max: 255 }).isURL({ protocols: ['http', 'https'] }).withMessage('Photo URL must be valid');
+const titleRule = (field) => field.isLength({ max: TITLE_MAX }).withMessage(`Title must be ${TITLE_MAX} characters or fewer`);
+const descriptionRule = (field) =>
+  field.isLength({ max: DESCRIPTION_MAX }).withMessage(`Description must be ${DESCRIPTION_MAX} characters or fewer`);
+
 const createIssueValidation = [
-  body('title').trim().notEmpty().withMessage('Title is required'),
-  body('description').trim().notEmpty().withMessage('Description is required'),
-  body('photo_url')
-    .optional({ nullable: true, checkFalsy: true })
-    .isURL()
-    .withMessage('Photo URL must be valid'),
+  titleRule(body('title').isString().withMessage('Title is required').trim().notEmpty().withMessage('Title is required')),
+  descriptionRule(body('description').isString().withMessage('Description is required').trim().notEmpty().withMessage('Description is required')),
+  isPhotoUrl(body('photo_url').optional({ nullable: true, checkFalsy: true })),
   body('latitude')
     .isFloat({ min: -90, max: 90 })
     .withMessage('Latitude is invalid'),
@@ -72,6 +77,8 @@ const createIssueValidation = [
   body('client_ref').optional().isUUID().withMessage('client_ref must be a UUID'),
 ];
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 const listValidation = [
   query('status').optional().isIn(['Open', 'In Progress', 'Resolved']).withMessage('Unknown status'),
   query('category').optional().isIn(CATEGORY_IDS).withMessage('Unknown category'),
@@ -80,7 +87,7 @@ const listValidation = [
   // Staff only (checked in the controller): me, none, or a user id.
   query('assigned_to')
     .optional()
-    .custom((value) => value === 'me' || value === 'none' || /^[0-9a-f-]{36}$/i.test(value))
+    .custom((value) => value === 'me' || value === 'none' || UUID.test(value))
     .withMessage('assigned_to must be me, none or a user id'),
   query('priority').optional().isIn(PRIORITIES).withMessage(`Priority must be one of: ${PRIORITIES.join(', ')}`),
   query('overdue').optional().isIn(['true', 'false']),
@@ -99,17 +106,9 @@ const nearbyValidation = [
 ];
 
 const updateIssueValidation = [
-  body('title')
-    .optional()
-    .trim()
-    .notEmpty()
-    .withMessage('Title cannot be empty'),
-  body('description')
-    .optional()
-    .trim()
-    .notEmpty()
-    .withMessage('Description cannot be empty'),
-  body('photo_url').optional().isURL().withMessage('Photo URL must be valid'),
+  titleRule(body('title').optional().isString().withMessage('Title must be text').trim().notEmpty().withMessage('Title cannot be empty')),
+  descriptionRule(body('description').optional().isString().withMessage('Description must be text').trim().notEmpty().withMessage('Description cannot be empty')),
+  isPhotoUrl(body('photo_url').optional()),
   body('latitude')
     .optional()
     .isFloat({ min: -90, max: 90 })

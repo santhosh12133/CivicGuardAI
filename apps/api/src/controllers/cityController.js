@@ -22,6 +22,7 @@ const helper = require('../services/helper');
 const audit = require('../services/audit');
 const { CSV_BOM, toCsvRow } = require('../utils/csv');
 const { Refusal, handle } = require('../utils/requests');
+const { forLog } = require('../config/logger');
 
 // ---------------------------------------------------------------- files
 
@@ -404,7 +405,7 @@ const saveRules = handle(async (req, res) => {
       actorId: req.user.userId, target: { type: 'settings', id: NOTE_RULES, label: 'Rules for closing notes' }, details: { reset: !rules, characters: text.length }, transaction,
     });
   });
-  rereadNotes().catch((error) => console.error('Could not read the notes again:', error));
+  rereadNotes().catch((error) => console.error('Could not read the notes again:', forLog(error)));
   return res.json({ ...(await noteRules()), rules: undefined });
 });
 /** Tries a note, with the rules in use or with ones that are not saved yet. */

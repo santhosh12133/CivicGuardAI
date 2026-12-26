@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { validationResult } = require('express-validator');
+const { Op, UniqueConstraintError, literal } = require('sequelize');
 const { User, roles, sequelize } = require('../models');
 const sessions = require('../services/sessions');
 const otp = require('../services/otp');
@@ -43,7 +44,25 @@ const signedIn = async (res, user, req, method, status = 200) => {
   return res.status(status).json({ user: sanitizeUser(user), token, refreshToken, expiresIn });
 };
 
-const loadUser = (id) => User.findByPk(id);
+const loadUser = (id, options) => User.findByPk(id, options);
+
+/**
+ * Counts a password attempt before the password is looked at, and locks the
+ * account with the last one allowed. Checking takes a moment, so counting only
+ * afterwards would let many guesses sent at once all slip through.
+ * The right password clears the count. False when the account is locked.
+ */
+const takeLoginAttempt = async (user) => {
+  const isLast = `failed_logins + 1 >= ${MAX_FAILED_LOGINS}`;
+  const [count] = await User.update(
+    {
+      failed_logins: literal(`CASE WHEN ${isLast} THEN 0 ELSE failed_logins + 1 END`),
+      locked_until: literal(`CASE WHEN ${isLast} THEN NOW() + INTERVAL '${LOCK_MINUTES} minutes' END`),
+    },
+    { where: { id: user.id, [Op.or]: [{ locked_until: null }, { locked_until: { [Op.lte]: literal('NOW()') } }] }, silent: true }
+  );
+  return count === 1;
+};
 
 // ---------------------------------------------------------------- password
 
@@ -57,17 +76,17 @@ const register = async (req, res, next) => {
       return res.status(403).json({ message: 'Only citizen registrations are allowed via this route' });
     }
 
-    const existingUser = await User.findOne({ where: { email } });
-    if (existingUser) {
-      return res.status(409).json({ message: 'Email is already registered' });
-    }
+    const taken = () => res.status(409).json({ message: 'Email is already registered' });
+    if (await User.findOne({ where: { email } })) return taken();
 
-    const user = await User.create({
-      name,
-      email,
-      password: await bcrypt.hash(password, 10),
-      role: 'citizen',
-    });
+    let user;
+    try {
+      user = await User.create({ name, email, password: await bcrypt.hash(password, 10), role: 'citizen' });
+    } catch (error) {
+      // Sent twice at the same moment, e.g. by a double tap.
+      if (error instanceof UniqueConstraintError) return taken();
+      throw error;
+    }
     return signedIn(res, user, req, 'password', 201);
   } catch (error) {
     return next(error);
@@ -82,8 +101,9 @@ const login = async (req, res, next) => {
     const { password } = req.body;
     const user = await User.findOne({ where: { email } });
 
-    if (user && user.locked_until && user.locked_until > new Date()) {
-      const minutes = Math.ceil((user.locked_until - Date.now()) / 60000);
+    if (user && !(await takeLoginAttempt(user))) {
+      await user.reload();
+      const minutes = Math.max(1, Math.ceil((user.locked_until - Date.now()) / 60000));
       return res.status(429).json({
         message: `Too many wrong passwords. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}, or reset your password.`,
         code: 'ACCOUNT_LOCKED',
@@ -91,21 +111,9 @@ const login = async (req, res, next) => {
     }
 
     const isMatch = Boolean(user && user.password) && (await bcrypt.compare(password, user.password));
-    if (!isMatch) {
-      if (user) {
-        const failed = user.failed_logins + 1;
-        await user.update(
-          failed >= MAX_FAILED_LOGINS
-            ? { failed_logins: 0, locked_until: new Date(Date.now() + LOCK_MINUTES * 60000) }
-            : { failed_logins: failed }
-        );
-      }
-      return res.status(401).json({ message: 'Invalid credentials' });
-    }
+    if (!isMatch) return res.status(401).json({ message: 'Invalid credentials' });
 
-    if (user.failed_logins || user.locked_until) {
-      await user.update({ failed_logins: 0, locked_until: null });
-    }
+    await User.update({ failed_logins: 0, locked_until: null }, { where: { id: user.id }, silent: true });
     return signedIn(res, user, req, 'password');
   } catch (error) {
     return next(error);
@@ -450,22 +458,28 @@ const createStaff = async (req, res, next) => {
     if (failValidation(req, res)) return undefined;
     const { name, role } = req.body;
     const email = normalizeEmail(req.body.email);
-    const existing = await User.findOne({ where: { email } });
-    if (existing) {
-      return res.status(409).json({
+    const taken = (existing) =>
+      res.status(409).json({
         message: 'An account with this email already exists. Change its role instead.',
         user: sanitizeUser(existing),
       });
-    }
+    const existing = await User.findOne({ where: { email } });
+    if (existing) return taken(existing);
     const temporaryPassword = generatePassword();
     const password = await bcrypt.hash(temporaryPassword, 10);
-    const user = await sequelize.transaction(async (transaction) => {
-      const created = await User.create({ name, email, role, password }, { transaction });
-      await audit.record(audit.ACTIONS.STAFF_CREATED, {
-        actorId: req.user.userId, target: accountTarget(created), details: { role }, transaction,
+    let user;
+    try {
+      user = await sequelize.transaction(async (transaction) => {
+        const created = await User.create({ name, email, role, password }, { transaction });
+        await audit.record(audit.ACTIONS.STAFF_CREATED, {
+          actorId: req.user.userId, target: accountTarget(created), details: { role }, transaction,
+        });
+        return created;
       });
-      return created;
-    });
+    } catch (error) {
+      if (error instanceof UniqueConstraintError) return taken(await User.findOne({ where: { email } }));
+      throw error;
+    }
     return res.status(201).json({ user: sanitizeUser(user), temporaryPassword });
   } catch (error) {
     return next(error);
