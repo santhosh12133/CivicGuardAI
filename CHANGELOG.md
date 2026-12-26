@@ -12,14 +12,23 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 - Other sites can't show the portal in a frame.
 - **Android app:** no permission to record audio, and sign-ins are not part of the phone's cloud backup. Updated libraries.
 
+### Added
+
+- **Sample reports for a presentation:** `npm run demo-data` fills CivicFix with 47 invented reports from Bengaluru, with before and after pictures, repairs and visits, and takes them out again without touching real ones. While they are there, the portal and the app say **Demonstration**. The [walk-through](docs/product/demo.md) starts with them.
+- **Report numbers** such as `CF-1A2B3C4D` in the app and the portal. The search finds them.
+- **Android app:** a page that says how personal data is used, also before signing up, and a reminder to call 112 first when somebody is in danger.
+
 ### Fixed
 
+- **The day begins at midnight in the city, not in London.** In India, before 5:30 in the morning, "today" was refused as a day in the future, and issues became overdue five and a half hours late. `TIME_ZONE` sets another city.
 - Losing the connection, or a busy server, while a session is renewed no longer signs people out of the app and the portal. A phone that lost the reply can ask again for two minutes ([ADR 0010](docs/architecture/decisions/0010-retry-time-for-refresh-tokens.md)).
 - Several open tabs of the portal no longer end each other's session.
 - Text that is too long, days that don't exist and other wrong values get a `400` that says so, not a `500`. The same registration sent twice gets a `409`.
 
 ### Changed
 
+- **Portal:** the issue page starts with the title and shows before and after side by side. The issue list shows photos and addresses, and on a phone it is a list of cards. The overview has fewer, clearer figures and one bar per week for longer periods. **Delete** moved from the list to the bottom of the issue page. **Change password** is in the account menu.
+- **Android app:** a place without a known street is shown once, not twice, and the server address is no longer on the sign-in screen of builds made for one server.
 - **API:** a title has up to 255 characters, a description up to 5,000, a name up to 100.
 
 ## [1.3.0] - 2026-12-25

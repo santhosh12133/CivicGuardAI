@@ -92,8 +92,10 @@ Five wrong passwords in a row lock the account for 15 minutes (`429`, `code: "AC
 Public. Which sign-in methods this server has switched on, so clients only show working buttons:
 
 ```json
-{ "password": true, "google": false, "phone": true, "passwordReset": true }
+{ "password": true, "google": false, "phone": true, "passwordReset": true, "demo": false }
 ```
+
+`demo` is `true` while the server is filled with [sample reports](../product/demo.md), so that clients can say so.
 
 ### POST `/api/auth/register`
 
@@ -208,7 +210,7 @@ Query parameters (all optional):
 | `priority` | `low`, `normal`, `high`, `urgent` | Staff only |
 | `overdue` | `true` | Staff only: unresolved and past `due_date`, or (without one) open for more than 7 days |
 | `unresolved` | `true` | `Open` and `In Progress` |
-| `q` | up to 100 characters | Every word must appear in the title, description, address or category (for staff also the reporter's name) |
+| `q` | up to 100 characters | Every word must appear in the title, description, address or category (for staff also the reporter's name). A report number such as `CF-1A2B3C4D` finds that report |
 | `sort` | `newest`, `oldest`, `supported`, `priority`, `due`, `urgency` | `priority`, `due` and `urgency` are staff only |
 | `limit` | 1–100 | Page size. The `X-Total-Count` header then says how many issues match in all |
 | `offset` | 0 or more | How many to skip |
