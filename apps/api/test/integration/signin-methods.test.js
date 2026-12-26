@@ -78,7 +78,7 @@ const skipCooldown = (target) =>
 
 test('the server lists which sign-in methods are available', async () => {
   const res = await api.request('GET', '/api/auth/providers');
-  assert.deepEqual(res.body, { password: true, google: true, phone: true, passwordReset: true });
+  assert.deepEqual(res.body, { password: true, google: true, phone: true, passwordReset: true, demo: false });
 });
 
 // ---------------------------------------------------------------- forgot password

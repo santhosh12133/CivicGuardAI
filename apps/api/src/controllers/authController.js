@@ -9,6 +9,7 @@ const otp = require('../services/otp');
 const notify = require('../services/notify');
 const google = require('../services/google');
 const audit = require('../services/audit');
+const { isDemo } = require('../services/demo');
 
 const USER_FIELDS = ['id', 'name', 'email', 'phone', 'role', 'created_at', 'updated_at'];
 const STAFF_ROLES = ['staff', 'admin'];
@@ -209,13 +210,20 @@ const changePassword = async (req, res, next) => {
 };
 
 // GET /api/auth/providers — which sign-in options this server offers.
-const getProviders = (req, res) =>
-  res.json({
-    password: true,
-    google: google.isConfigured(),
-    phone: notify.smsConfigured(),
-    passwordReset: notify.emailConfigured(),
-  });
+// `demo`: invented reports are shown, and the clients say so.
+const getProviders = async (req, res, next) => {
+  try {
+    return res.json({
+      password: true,
+      google: google.isConfigured(),
+      phone: notify.smsConfigured(),
+      passwordReset: notify.emailConfigured(),
+      demo: await isDemo(),
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
 
 // ---------------------------------------------------------------- password reset by email
 
