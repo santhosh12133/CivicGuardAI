@@ -31,6 +31,7 @@ import {
 } from '../ui/components';
 import { colors, radius, space, type } from '../ui/theme';
 import { timeAgo } from '../ui/time';
+import { referenceOf } from '../utils/report';
 
 // Google Maps on Android needs an API key baked into the build; rendering
 // MapView without one crashes the app. Without a key, show a link instead.
@@ -330,7 +331,11 @@ const ReportScreen = ({ navigation }) => {
     });
     const issueData = response.data;
 
-    setSuccessMessage('Report sent. You can follow it in My reports.');
+    setSuccessMessage(
+      issueData?.id
+        ? `Report ${referenceOf(issueData)} sent. You can follow it in My reports.`
+        : 'Report sent. You can follow it in My reports.'
+    );
     setUploadStatus('');
     clearForm();
 
@@ -376,6 +381,18 @@ const ReportScreen = ({ navigation }) => {
         />
 
         <View style={styles.body}>
+          {/* Opens the dialler with the number filled in; it does not call. */}
+          <Pressable
+            onPress={() => Linking.openURL('tel:112').catch(() => {})}
+            style={styles.emergency}
+            accessibilityRole="button"
+            testID="emergency"
+          >
+            <Icon name="phone-alert-outline" size={18} color={colors.warning} />
+            <Text style={[type.label, styles.emergencyText]}>
+              Somebody in danger? Call 112 first.
+            </Text>
+          </Pressable>
           <Step
             number="1"
             title="Photo"
@@ -577,6 +594,18 @@ const ReportScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
+  emergency: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    backgroundColor: colors.warningSoft,
+    borderColor: colors.warningLine,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm + 2,
+  },
+  emergencyText: { color: colors.warning, flex: 1 },
   screen: { flex: 1, backgroundColor: colors.background },
   messages: { gap: space.md },
   content: { paddingBottom: space.xxxl },

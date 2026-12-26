@@ -209,6 +209,13 @@ const ProfileScreen = ({ navigation }) => {
             <SectionTitle>Your data</SectionTitle>
             <View style={styles.group}>
               <ListRow
+                icon="shield-account-outline"
+                title="How your data is used"
+                subtitle="What others see, and what they don't"
+                onPress={() => navigation.navigate('Privacy')}
+                testID="open-privacy"
+              />
+              <ListRow
                 icon="download-outline"
                 title="Download my data"
                 subtitle={
@@ -222,7 +229,7 @@ const ProfileScreen = ({ navigation }) => {
               <ListRow
                 icon="account-remove-outline"
                 title="Delete my account"
-                subtitle="Your name is removed from your reports"
+                subtitle="Takes your name off your reports"
                 tone="danger"
                 onPress={() => navigation.navigate('DeleteAccount')}
                 testID="delete-account"

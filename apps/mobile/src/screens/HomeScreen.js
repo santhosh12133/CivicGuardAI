@@ -13,6 +13,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import IssueCard from '../components/IssueCard';
 import BellButton from '../components/BellButton';
+import DemoNotice from '../components/DemoNotice';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useCategories, CATEGORY_ICONS } from '../utils/categories';
@@ -262,13 +263,15 @@ const HomeScreen = ({ navigation, mine = false }) => {
         }
       />
 
+      <DemoNotice style={styles.demo} />
+
       {mine ? null : (
         <View style={styles.search}>
           <Icon name="magnify" size={20} color={colors.muted} />
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search by street or problem"
+            placeholder="Search street, problem or number"
             placeholderTextColor={colors.muted}
             style={styles.searchInput}
             returnKeyType="search"
@@ -452,6 +455,7 @@ const HomeScreen = ({ navigation, mine = false }) => {
 };
 
 const styles = StyleSheet.create({
+  demo: { marginHorizontal: space.lg, marginBottom: space.md },
   screen: { flex: 1, backgroundColor: colors.background },
   list: { paddingBottom: space.xxl },
   cardWrap: { paddingHorizontal: space.lg },

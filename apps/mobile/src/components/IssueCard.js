@@ -15,10 +15,9 @@ import {
 } from '../ui/components';
 import { colors, radius, space, type } from '../ui/theme';
 import { timeAgo } from '../ui/time';
+import { addressOf, coordinatesOf } from '../utils/report';
 
-export const placeLine = (issue) =>
-  issue.address ||
-  `${Number(issue.latitude).toFixed(4)}, ${Number(issue.longitude).toFixed(4)}`;
+export const placeLine = (issue) => addressOf(issue) || coordinatesOf(issue);
 
 export const supportText = (count) =>
   count === 1 ? '1 more person sees this' : `${count} more people see this`;

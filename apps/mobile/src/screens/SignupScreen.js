@@ -108,11 +108,24 @@ const SignupScreen = () => {
         loading={loading}
         testID="signup-submit"
       />
+      <Pressable
+        onPress={() => navigation.navigate('Privacy')}
+        hitSlop={8}
+        accessibilityRole="link"
+        testID="signup-privacy"
+      >
+        <Text style={[type.caption, styles.privacy]}>
+          Your reports are public, your name is not.{' '}
+          <Text style={styles.privacyLink}>How your data is used</Text>
+        </Text>
+      </Pressable>
     </AuthLayout>
   );
 };
 
 const styles = StyleSheet.create({
+  privacy: { textAlign: 'center' },
+  privacyLink: { color: colors.brand, fontWeight: '600' },
   hint: { marginTop: -8 },
   footer: {
     flexDirection: 'row',

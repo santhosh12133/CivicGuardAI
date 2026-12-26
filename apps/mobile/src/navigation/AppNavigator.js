@@ -12,6 +12,7 @@ import PhoneLoginScreen from '../screens/PhoneLoginScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
 import HomeScreen, { MyReportsScreen } from '../screens/HomeScreen';
 import ReportScreen from '../screens/ReportScreen';
+import PrivacyScreen from '../screens/PrivacyScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import IssueDetailScreen from '../screens/IssueDetailScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
@@ -108,6 +109,7 @@ const SignedInNavigator = () => (
       <Stack.Screen name="IssueDetail" component={IssueDetailScreen} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
+      <Stack.Screen name="Privacy" component={PrivacyScreen} />
     </Stack.Navigator>
   </NotificationsProvider>
 );
@@ -128,6 +130,7 @@ const AuthNavigator = ({ hasServer }) => (
     <Stack.Screen name="Server" component={ServerScreen} />
     <Stack.Screen name="PhoneLogin" component={PhoneLoginScreen} />
     <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+    <Stack.Screen name="Privacy" component={PrivacyScreen} />
   </Stack.Navigator>
 );
 

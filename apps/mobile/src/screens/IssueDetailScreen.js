@@ -31,6 +31,7 @@ import {
 import TopBar from '../ui/TopBar';
 import { colors, radius, space, statusInfo, STATUS, type } from '../ui/theme';
 import { dateTime, shortDate } from '../ui/time';
+import { addressOf, coordinatesOf, referenceOf } from '../utils/report';
 
 const describeUpdate = (update) => {
   if (!update.from_status && update.to_status === 'Open') return 'Reported';
@@ -346,6 +347,12 @@ const IssueDetailScreen = ({ navigation }) => {
         <Text style={[type.title, styles.title]} testID="issue-detail">
           {issue.title}
         </Text>
+        <Text style={[type.caption, styles.reference]} testID="report-number">
+          Report number{' '}
+          <Text style={styles.referenceNumber} selectable>
+            {referenceOf(issue)}
+          </Text>
+        </Text>
 
         <Card style={styles.section}>
           <SectionTitle>Progress</SectionTitle>
@@ -415,11 +422,8 @@ const IssueDetailScreen = ({ navigation }) => {
             </View>
             <View style={styles.placeText}>
               <Text style={type.bodyStrong}>{placeLine(issue)}</Text>
-              {issue.address ? (
-                <Text style={type.caption}>
-                  {Number(issue.latitude).toFixed(5)},{' '}
-                  {Number(issue.longitude).toFixed(5)}
-                </Text>
+              {addressOf(issue) ? (
+                <Text style={type.caption}>{coordinatesOf(issue)}</Text>
               ) : null}
             </View>
           </View>
@@ -488,6 +492,8 @@ const IssueDetailScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
+  reference: { marginTop: space.xs },
+  referenceNumber: { color: colors.ink2, fontWeight: '600' },
   screen: { flex: 1, backgroundColor: colors.background },
   content: {
     padding: space.lg,

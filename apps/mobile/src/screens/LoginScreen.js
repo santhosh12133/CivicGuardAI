@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import DemoNotice from '../components/DemoNotice';
 import { useAuth } from '../context/AuthContext';
 import AuthLayout from '../ui/AuthLayout';
 import { Banner, Button, Field, Icon } from '../ui/components';
 import { colors, space, type } from '../ui/theme';
+import { hasBuiltInServer } from '../utils/api';
 
 const LoginScreen = () => {
   const navigation = useNavigation();
@@ -68,14 +70,20 @@ const LoginScreen = () => {
             hitSlop={6}
           >
             <Icon name="server-network" size={14} color={colors.faint} />
-            <Text style={styles.serverText} numberOfLines={1}>
-              Server: {host}
+            {/* People who got an app made for their city need no address here. */}
+            {hasBuiltInServer ? null : (
+              <Text style={styles.serverText} numberOfLines={1}>
+                Server: {host}
+              </Text>
+            )}
+            <Text style={styles.serverLink}>
+              {hasBuiltInServer ? 'Change server' : 'Change'}
             </Text>
-            <Text style={styles.serverLink}>Change</Text>
           </Pressable>
         </View>
       }
     >
+      <DemoNotice />
       <Field
         label="Email"
         testID="login-email"
