@@ -1,6 +1,6 @@
 const { test, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
-const { addDays, dayOf, today } = require('../../src/utils/day');
+const { addDays, dayOf, timeZoneName, today } = require('../../src/utils/day');
 
 afterEach(() => {
   mock.timers.reset();
@@ -28,4 +28,11 @@ test('a calendar day is never moved to another one', () => {
 
 test('days are counted from the local day of a moment', () => {
   assert.equal(addDays(new Date('2026-12-26T19:50:00Z'), 30), '2027-01-26');
+});
+
+test('the old names that browsers send become the present ones', () => {
+  assert.equal(timeZoneName('Asia/Calcutta'), 'Asia/Kolkata');
+  assert.equal(timeZoneName('Asia/Kolkata'), 'Asia/Kolkata');
+  assert.equal(timeZoneName('UTC'), 'UTC');
+  for (const wrong of ['Mars/Olympus', '+05:30', "UTC'; DROP TABLE issues", '']) assert.equal(timeZoneName(wrong), null, wrong);
 });

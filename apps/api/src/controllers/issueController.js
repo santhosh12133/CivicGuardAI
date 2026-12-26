@@ -11,7 +11,7 @@ const {
 } = require('../utils/serializeIssue');
 const { reverseGeocode } = require('../utils/geocoding');
 const { toCsvRow, CSV_BOM } = require('../utils/csv');
-const { today } = require('../utils/day');
+const { timeZoneName, today } = require('../utils/day');
 const { deleteUnusedPhotos } = require('../services/photoUses');
 const { withUpload } = require('../middleware/upload');
 const { PHOTO_NOT_PROCESSED, storeUpload } = require('../services/uploads');
@@ -25,14 +25,6 @@ const { Refusal, isDay } = require('../utils/requests');
 const repairs = require('../services/repairs');
 const audit = require('../services/audit');
 
-const isValidTimeZone = (tz) => {
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-};
 const isoDate = (date) => date.toISOString().slice(0, 10);
 
 const createIssue = withUpload(async (req, res, next) => {
@@ -365,8 +357,8 @@ const MAX_RANGE_DAYS = 366;
  */
 const getStats = async (req, res, next) => {
   try {
-    const tz = req.query.tz || 'UTC';
-    if (!isValidTimeZone(tz)) return res.status(400).json({ message: 'Unknown time zone' });
+    const tz = timeZoneName(req.query.tz || 'UTC');
+    if (!tz) return res.status(400).json({ message: 'Unknown time zone' });
     if ([req.query.from, req.query.to].some((day) => day && !isDay(day))) {
       return res.status(400).json({ message: 'from and to must be dates (YYYY-MM-DD)' });
     }

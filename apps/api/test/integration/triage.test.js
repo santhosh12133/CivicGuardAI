@@ -214,3 +214,11 @@ test('stats: invalid ranges and time zones are rejected', async () => {
   assert.equal((await get('tz=Mars/Olympus')).status, 400);
   assert.equal((await get('tz=Asia/Kolkata')).status, 200);
 });
+
+test('stats: work with the old name for Indian time that browsers send', async () => {
+  // PostgreSQL on a newer system does not know "Asia/Calcutta" any more. It only looks when there are reports.
+  await report();
+  const res = await api.request('GET', '/api/issues/stats?tz=Asia/Calcutta', { token: staff.token });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.range.daily.reduce((sum, row) => sum + row.reported, 0), 1);
+});
