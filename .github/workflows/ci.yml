@@ -111,6 +111,9 @@ jobs:
       - name: Validate Expo configuration
         working-directory: apps/mobile
         run: npx expo config --type public
+      - name: Test the API client
+        working-directory: apps/mobile
+        run: npm test
 
   infra:
     runs-on: ubuntu-latest
