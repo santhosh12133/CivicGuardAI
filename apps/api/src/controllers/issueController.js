@@ -20,7 +20,7 @@ const { hasSimilarPhoto, findNearby } = require('../services/duplicates');
 const { MAX_UNPAGED, buildWhere, orderFor, overdueWhere } = require('../services/issueQuery');
 const { notifyFollowers, notifyAssignee } = require('../services/notifications');
 const { urgencyLater } = require('../services/urgency');
-const { Refusal } = require('../utils/requests');
+const { Refusal, isDay } = require('../utils/requests');
 const repairs = require('../services/repairs');
 const audit = require('../services/audit');
 
@@ -366,12 +366,11 @@ const getStats = async (req, res, next) => {
   try {
     const tz = req.query.tz || 'UTC';
     if (!isValidTimeZone(tz)) return res.status(400).json({ message: 'Unknown time zone' });
-    const to = req.query.to || isoDate(new Date());
-    const from = req.query.from || isoDate(new Date(Date.parse(`${to}T00:00:00Z`) - 29 * 24 * 60 * 60 * 1000));
-    const dateRe = /^\d{4}-\d{2}-\d{2}$/;
-    if (!dateRe.test(from) || !dateRe.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) {
+    if ([req.query.from, req.query.to].some((day) => day && !isDay(day))) {
       return res.status(400).json({ message: 'from and to must be dates (YYYY-MM-DD)' });
     }
+    const to = req.query.to || isoDate(new Date());
+    const from = req.query.from || isoDate(new Date(Date.parse(`${to}T00:00:00Z`) - 29 * 24 * 60 * 60 * 1000));
     const days = (Date.parse(to) - Date.parse(from)) / (24 * 60 * 60 * 1000) + 1;
     if (days < 1 || days > MAX_RANGE_DAYS) {
       return res.status(400).json({ message: `The range must be 1 to ${MAX_RANGE_DAYS} days, with from before to` });
@@ -526,10 +525,7 @@ const getIssueById = async (req, res, next) => {
 const updateIssue = withUpload(async (req, res, next) => {
   try {
     const errors = validationResult(req);
-    // Only enforce validation errors if there's no file upload.
-    // When uploading a file, we skip strict field validation since
-    // multipart form fields may not serialize the same way as JSON.
-    if (!errors.isEmpty() && !req.file) {
+    if (!errors.isEmpty()) {
       return res.status(400).json({ errors: errors.array() });
     }
 
@@ -574,7 +570,7 @@ const updateIssue = withUpload(async (req, res, next) => {
     }
     if (body.due_date !== undefined) {
       const due = body.due_date === '' || body.due_date === null ? null : String(body.due_date);
-      if (due && (!/^\d{4}-\d{2}-\d{2}$/.test(due) || Number.isNaN(Date.parse(due)))) {
+      if (due && !isDay(due)) {
         return res.status(400).json({ message: 'Due date must be a date (YYYY-MM-DD)' });
       }
       triage.due_date = due;
@@ -594,7 +590,7 @@ const updateIssue = withUpload(async (req, res, next) => {
     }
     if (body.liable_until !== undefined) {
       const until = body.liable_until ? String(body.liable_until) : null;
-      if (until && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || Number.isNaN(Date.parse(until)))) {
+      if (until && !isDay(until)) {
         return res.status(400).json({ message: 'Liable until must be a date (YYYY-MM-DD)' });
       }
       triage.liable_until = until;

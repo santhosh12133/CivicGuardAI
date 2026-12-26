@@ -131,7 +131,7 @@ const renewSession = () => {
   if (!renewing) {
     renewing = (async () => {
       const refreshToken = await sessionHooks.getRefreshToken();
-      if (!refreshToken) throw new Error("No session");
+      if (!refreshToken) throw Object.assign(new Error("No session"), { sessionEnded: true });
       const { data } = await axios.post(`${baseUrl}/api/auth/refresh`, { refreshToken }, { timeout: 90000 });
       setAuthToken(data.token);
       await sessionHooks.onRenewed(data);
@@ -178,84 +178,85 @@ api.interceptors.response.use(
     const config = error.config || {};
     const isAuthCall = /\/api\/auth\/(login|register|refresh|logout|password|otp|google)/.test(config.url || "");
     if (error.response?.status === 401 && error.response.data?.code === "TOKEN_EXPIRED" && !config._retried && !isAuthCall) {
+      let token;
       try {
-        const token = await renewSession();
-        config._retried = true;
-        config.headers = config.headers || {};
-        if (typeof config.headers.set === "function") config.headers.set("Authorization", `Bearer ${token}`);
-        else config.headers.Authorization = `Bearer ${token}`;
-        return api(config);
+        token = await renewSession();
       } catch (renewError) {
+        // Only the server can say that the session is over. Losing the
+        // connection just now must not sign the person out.
+        if (!renewError.sessionEnded && renewError.response?.status !== 401) return Promise.reject(readableError(renewError));
         if (unauthorizedHandler) unauthorizedHandler();
         return Promise.reject(new Error("Your session has expired. Please log in again."));
       }
+      config._retried = true;
+      config.headers = config.headers || {};
+      if (typeof config.headers.set === "function") config.headers.set("Authorization", `Bearer ${token}`);
+      else config.headers.Authorization = `Bearer ${token}`;
+      return api(config);
     }
 
-    if (!error.response) {
-      // React Native keeps the underlying native error (e.g. an OkHttp
-      // exception) on the XMLHttpRequest; log it so device logs explain
-      // "Network Error"s.
-      console.warn("[api] request failed without a response", {
-        method: error.config?.method,
-        url: error.config?.url,
-        code: error.code,
-        message: error.message,
-        native: error.request?._response,
-      });
-      if (error.code === "ECONNABORTED") {
-        return Promise.reject(
-          new Error(
-            "The server took too long to respond. It may have been asleep; please try again in a moment."
-          )
-        );
-      }
-      if (error.message === "Network Error" || error.code === "ERR_NETWORK") {
-        return Promise.reject(
-          new Error(
-            `Cannot connect to server at ${baseUrl}. ` +
-              "Check your internet connection, or the server address on the login screen."
-          )
-        );
-      }
-      return Promise.reject(new Error(error.message ? `Connection error: ${error.message}` : "Connection error"));
-    }
-
-    const { data, status } = error.response;
-
-    if (status === 401) {
+    if (error.response?.status === 401) {
       const sentToken = Boolean(error.config?.headers?.Authorization);
       if (sentToken && !isAuthCall && unauthorizedHandler) {
         unauthorizedHandler();
         return Promise.reject(new Error("Your session has expired. Please log in again."));
       }
-      return Promise.reject(new Error(data?.message || "Authentication failed"));
     }
-
-    if (status === 503) {
-      return Promise.reject(
-        new Error(
-          "Service unavailable (503). The backend server may be down or overloaded."
-        )
-      );
-    }
-
-    if (status === 404) {
-      return Promise.reject(
-        new Error(data?.message || `Not found (404). Check the server address: ${baseUrl}`)
-      );
-    }
-
-    if (data?.errors && Array.isArray(data.errors) && data.errors.length > 0) {
-      const errorMessages = data.errors.map(
-        (err) => err.msg || err.message || "Validation failed"
-      );
-      return Promise.reject(new Error(errorMessages.join(". ")));
-    }
-
-    const message =
-      data?.message || data?.error || `Request failed with status ${status}`;
-    return Promise.reject(new Error(message));
+    return Promise.reject(readableError(error));
   }
 );
+
+/** What went wrong, in words for the person holding the phone. */
+const readableError = (error) => {
+  if (!error.response) {
+    // React Native keeps the underlying native error (e.g. an OkHttp
+    // exception) on the XMLHttpRequest; log it so device logs explain
+    // "Network Error"s.
+    console.warn("[api] request failed without a response", {
+      method: error.config?.method,
+      url: error.config?.url,
+      code: error.code,
+      message: error.message,
+      native: error.request?._response,
+    });
+    if (error.code === "ECONNABORTED") {
+      return new Error(
+        "The server took too long to respond. It may have been asleep; please try again in a moment."
+      );
+    }
+    if (error.message === "Network Error" || error.code === "ERR_NETWORK") {
+      return new Error(
+        `Cannot connect to server at ${baseUrl}. ` +
+          "Check your internet connection, or the server address on the login screen."
+      );
+    }
+    return new Error(error.message ? `Connection error: ${error.message}` : "Connection error");
+  }
+
+  const { data, status } = error.response;
+
+  if (status === 401) return new Error(data?.message || "Authentication failed");
+
+  if (status === 503) {
+    return new Error(
+      "Service unavailable (503). The backend server may be down or overloaded."
+    );
+  }
+
+  if (status === 404) {
+    return new Error(data?.message || `Not found (404). Check the server address: ${baseUrl}`);
+  }
+
+  if (data?.errors && Array.isArray(data.errors) && data.errors.length > 0) {
+    const errorMessages = data.errors.map(
+      (err) => err.msg || err.message || "Validation failed"
+    );
+    return new Error(errorMessages.join(". "));
+  }
+
+  const message =
+    data?.message || data?.error || `Request failed with status ${status}`;
+  return new Error(message);
+};
 
 export default api;

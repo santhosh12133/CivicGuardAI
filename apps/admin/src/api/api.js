@@ -37,18 +37,32 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+// A refresh token works once, so only one tab may renew at a time. The others
+// wait and then find the new token. (Browsers offer locks on https and localhost.)
+const oneTabAtATime = (work) => (navigator.locks ? navigator.locks.request("civicfix-session", work) : work());
+
+const renew = async (expired) => {
+  const current = session.token();
+  if (current && current !== expired) return current; // another tab was first
+  const refreshToken = session.refreshToken();
+  if (!refreshToken) throw Object.assign(new Error("No session"), { sessionEnded: true });
+  try {
+    const { data } = await axios.post(`${API_BASE_URL}/auth/refresh`, { refreshToken });
+    session.save(data);
+    return data.token;
+  } catch (error) {
+    // Only the server can say that the session is over. A lost connection or a
+    // busy server must not sign anybody out.
+    error.sessionEnded = error.response?.status === 401;
+    throw error;
+  }
+};
+
 // One renewal at a time, shared by all requests that hit an expired token.
 let refreshing = null;
-const renewSession = () => {
+const renewSession = (expired) => {
   if (!refreshing) {
-    const refreshToken = session.refreshToken();
-    refreshing = (refreshToken
-      ? axios.post(`${API_BASE_URL}/auth/refresh`, { refreshToken }).then(({ data }) => {
-          session.save(data);
-          return data.token;
-        })
-      : Promise.reject(new Error("No session"))
-    ).finally(() => {
+    refreshing = oneTabAtATime(() => renew(expired)).finally(() => {
       refreshing = null;
     });
   }
@@ -69,14 +83,17 @@ api.interceptors.response.use(
     const isAuthCall = /\/auth\/(login|refresh|logout|password|google)/.test(config?.url || "");
     if (response?.status === 401 && !isAuthCall) {
       if (response.data?.code === "TOKEN_EXPIRED" && !config._retried) {
+        let token;
         try {
-          const token = await renewSession();
-          config._retried = true;
-          config.headers.Authorization = `Bearer ${token}`;
-          return api(config);
-        } catch {
+          token = await renewSession(String(config.headers.Authorization || "").replace(/^Bearer /, ""));
+        } catch (renewError) {
+          if (!renewError.sessionEnded) return Promise.reject(renewError);
           goToLogin();
+          return Promise.reject(error);
         }
+        config._retried = true;
+        config.headers.Authorization = `Bearer ${token}`;
+        return api(config);
       } else {
         goToLogin();
       }

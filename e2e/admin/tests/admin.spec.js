@@ -549,6 +549,46 @@ test('the session renews itself after the short-lived access token expires', asy
   await expect(page).toHaveURL(/\/issues/);
 });
 
+test('a lost connection during a renewal does not sign anybody out', async ({ page }) => {
+  await login(page, seed.admin.email, seed.admin.password);
+  const session = () => page.evaluate(() => localStorage.getItem('admin_refresh'));
+  const before = await session();
+  await page.waitForTimeout(32_000);
+
+  await page.route('**/api/auth/refresh', (route) => route.abort());
+  const failed = page.waitForRequest('**/api/auth/refresh');
+  await page.getByRole('button', { name: 'Issues', exact: true }).click();
+  await failed;
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/issues/);
+  expect(await session()).toBe(before);
+
+  await page.unroute('**/api/auth/refresh');
+  await page.reload();
+  await expect(rows(page).first()).toBeVisible();
+  expect(await session()).not.toBe(before);
+});
+
+test('two tabs whose session expires together renew it once and both go on', async ({ page, context }) => {
+  await login(page, seed.admin.email, seed.admin.password);
+  const other = await context.newPage();
+  await other.goto('/issues');
+  await expect(rows(other).first()).toBeVisible();
+  await page.waitForTimeout(32_000);
+
+  const renewals = [];
+  context.on('request', (request) => request.url().endsWith('/auth/refresh') && renewals.push(request));
+  // Slow, so that the second tab asks while the first is still waiting.
+  await context.route('**/api/auth/refresh', async (route) => {
+    await new Promise((resolve) => { setTimeout(resolve, 1000); });
+    await route.continue();
+  });
+  await Promise.all([page, other].map((tab) => tab.reload()));
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await expect(rows(other).first()).toBeVisible();
+  expect(renewals).toHaveLength(1);
+});
+
 test('signing out ends the session on the server', async ({ page }) => {
   await login(page, seed.admin.email, seed.admin.password);
   const token = await page.evaluate(() => localStorage.getItem('admin_token'));

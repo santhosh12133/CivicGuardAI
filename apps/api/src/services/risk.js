@@ -4,6 +4,7 @@ const { CATEGORY_IDS } = require('../constants/categories');
 const helper = require('./helper');
 const { refreshReasons } = require('./checkList');
 const { getSetting, setSetting } = require('./settings');
+const { forLog } = require('../config/logger');
 
 // Which finished repairs are likely to be reported again within 90 days. The
 // helper service learns that from the city's own closed complaints: from files
@@ -83,7 +84,7 @@ const learn = ({ userId = null } = {}) => {
       await scoreClosures({ records });
       await say('done');
     } catch (error) {
-      if (!(error instanceof helper.HelperError)) console.error('Could not learn from the records:', error);
+      if (!(error instanceof helper.HelperError)) console.error('Could not learn from the records:', forLog(error));
       await say('failed', error instanceof helper.HelperError ? error.message : 'Something went wrong. Please try again.').catch(() => {});
     } finally {
       working = null;

@@ -8,6 +8,7 @@ How CivicFix is tested, what each suite covers, and how to run it.
 |---|---|---|---|---|
 | Static checks | `node --check`, ESLint, `expo config`, `cfn-lint`, `actionlint` | CI `ci.yml` | Every push / PR | — |
 | Unit | `node:test` | `apps/api/test/unit/` | Every push / PR | Nothing |
+| App's API client | `node:test` against a local HTTP server | `apps/mobile/test/` | Every push / PR | Nothing |
 | API integration | `node:test` + `fetch` against a real server | `apps/api/test/integration/` | Every push / PR | Disposable PostgreSQL |
 | Helper service | `pytest` | `apps/ai/tests/` | Every push / PR | The models (`get_models.py`) |
 | Container | `docker build` + start check | CI `infra` and `helper` jobs | Every push / PR | Docker |
@@ -37,7 +38,7 @@ Safety: integration tests read `TEST_DATABASE_URL` only, never `DATABASE_URL`, s
 | Suite | File | Covers |
 |---|---|---|
 | Unit | `rateLimiter.test.js` | Limit, `429` + `Retry-After`, per-IP buckets, window reset, separate limiter budgets |
-| Unit | `errorHandler.test.js` | 5xx message hiding in production, 4xx passthrough |
+| Unit | `errorHandler.test.js` | 5xx message hiding in production, 4xx passthrough, database errors logged without values |
 | Unit | `authMiddleware.test.js` | Valid, missing, expired, forged and `alg=none` tokens; role checks |
 | Unit | `photoLocation.test.js` | GPS formats, hemispheres, and what counts as no position |
 | Unit | `photoDate.test.js` | Capture-date tag order, ignoring filesystem dates, 24 h / future / unknown-timezone rules |
@@ -54,6 +55,7 @@ Safety: integration tests read `TEST_DATABASE_URL` only, never `DATABASE_URL`, s
 | Integration | `app.test.js` | Health, security headers, CORS allow/deny, body limits |
 | Integration | `auth.test.js` | Registration, privileged-role rejection, sign-in, staff management |
 | Integration | `sessions.test.js` | Refresh rotation, reuse detection, sign-out, sign-out everywhere, password change ending other sessions, lockout |
+| Integration | `hardening.test.js` | Text that is too long or not text, days that don't exist, updates with a photo; the same registration, wrong password, code or renewal sent several times at once; a renewal whose reply was lost |
 | Integration | `signin-methods.test.js` | Forgot/reset password, phone codes (expiry, attempts, cooldown, new accounts), Google sign-in against a fake provider with real RS256 tokens, including wrong audience, issuer, nonce, expiry and signature |
 | Integration | `issues.test.js` | Issue CRUD, validation boundaries, citizen/staff/admin/anonymous access |
 | Integration | `features.test.js` | Categories, My Reports, reporter visibility, timeline, statistics |
@@ -76,7 +78,7 @@ Evidence tests stamp the fixture images in `test/fixtures/` with EXIF dates and 
 
 `.github/workflows/e2e.yml` runs on every pull request. Both jobs start the real API on a fresh PostgreSQL database and seed it through the public API with `apps/api/test/e2e/seed.js` (two citizens, three issues in different categories, one with a real camera-stamped photo, and a staff note).
 
-**Admin portal** (`e2e/admin`, Playwright, Chromium): citizen and wrong-password sign-in refused; Overview statistics and links into filtered lists; issue list category/reporter columns, filters, search and needs-review; reviewing evidence and opening a possible duplicate; deep-link refresh; issue page reporter, photo and timeline; status, category and note updates; resolving with a resolution photo; statistics updating; adding staff with a one-time password; a staff member's restricted view and password change; role changes and password reset; deleting issues; forgot password with the emailed code (read from the API log); a session renewing itself after the access token expires (`ACCESS_TOKEN_TTL=30s`); sign-out ending the server session; account lockout after five wrong passwords; searching, sorting and paging in the server, with filters and search kept in the address; CSV export; a notification for an assigned issue; checking a repair again, from the resident's "no" to the notice; the activity log; sign-out. `city.spec.js`: the city's file, the list, drafts in two languages, a visit on a phone, hand-over to an agency, rain, rules, a resident's "no", spreadsheet and paper, the page for the visitor, a whole ward trial with its report. Both run against the real helper service and fail on any breach of the portal's security policy.
+**Admin portal** (`e2e/admin`, Playwright, Chromium): citizen and wrong-password sign-in refused; Overview statistics and links into filtered lists; issue list category/reporter columns, filters, search and needs-review; reviewing evidence and opening a possible duplicate; deep-link refresh; issue page reporter, photo and timeline; status, category and note updates; resolving with a resolution photo; statistics updating; adding staff with a one-time password; a staff member's restricted view and password change; role changes and password reset; deleting issues; forgot password with the emailed code (read from the API log); a session renewing itself after the access token expires (`ACCESS_TOKEN_TTL=30s`), also with a lost connection and with two tabs; sign-out ending the server session; account lockout after five wrong passwords; searching, sorting and paging in the server, with filters and search kept in the address; CSV export; a notification for an assigned issue; checking a repair again, from the resident's "no" to the notice; the activity log; sign-out. `city.spec.js`: the city's file, the list, drafts in two languages, a visit on a phone, hand-over to an agency, rain, rules, a resident's "no", spreadsheet and paper, the page for the visitor, a whole ward trial with its report. Both run against the real helper service and fail on any breach of the portal's security policy.
 
 **Android app** (`e2e/mobile`, Maestro, API 34 emulator): sign-up and browsing with category filter and issue details; My Reports with the "Your report" badge and the staff timeline; reporting an issue with a category and a gallery photo through the real evidence checks; changing password (old one refused, new one works); server-address validation; phone-number sign-in with an SMS code (a fixed test code via `TEST_OTP_PHONE`/`TEST_OTP_CODE`), creating an account by phone and signing out everywhere; search, "I see this too" and notifications; supporting a nearby report instead of sending a second one, then deleting the account.
 

@@ -8,6 +8,7 @@ const { READINGS, readNote } = require('./noteReader');
 const { noteRules } = require('./settings');
 const { refreshReasons } = require('./checkList');
 const { isoDate } = require('./repairs');
+const { forLog } = require('../config/logger');
 
 // Files are read in the background, one after the other, and their progress is
 // kept in the database. Reading a file again only updates what changed, so a
@@ -173,7 +174,7 @@ const queueImport = (job, file, options) => {
       for (const work of afterImport) await work(job);
     } catch (error) {
       const known = error instanceof CsvError || error instanceof FileError;
-      if (!known) console.error('Could not read a city file:', error);
+      if (!known) console.error('Could not read a city file:', forLog(error));
       await job
         .update({ status: 'failed', error: known ? error.message : 'Something went wrong while reading this file. Please try again.', finished_at: new Date() })
         .catch(() => {});
