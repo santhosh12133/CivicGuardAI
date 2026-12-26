@@ -26,7 +26,7 @@ const Contractors = () => {
       {data.contractors.length === 0 ? (
         <Typography color="text.secondary">No repair of a named contractor has been checked yet.</Typography>
       ) : (
-        <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 3 }}>
+        <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: "14px" }}>
           <Table size="small" aria-label="Contractors" sx={{ minWidth: 640 }}>
             <TableHead>
               <TableRow>

@@ -22,7 +22,7 @@ import {
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/PersonAdd";
 import { usersAPI } from "../api/api";
-import { currentUser } from "../categories";
+import { currentUser, formatDay } from "../categories";
 
 const errorMessage = (err, fallback) =>
   err.response?.data?.message || err.response?.data?.errors?.[0]?.msg || err.message || fallback;
@@ -103,6 +103,9 @@ const AddStaffDialog = ({ open, onClose, onCreated }) => {
   );
 };
 
+// Columns there is only room for on a wide screen.
+const wide = { display: { xs: "none", md: "table-cell" } };
+
 const Staff = () => {
   const me = currentUser();
   const [users, setUsers] = useState(null);
@@ -152,7 +155,7 @@ const Staff = () => {
   };
 
   return (
-    <Box sx={{ p: 3 }}>
+    <Box sx={{ p: { xs: 2, md: 3 } }}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
         <Typography variant="h4" component="h1">Staff</Typography>
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setAddOpen(true)}>
@@ -168,7 +171,7 @@ const Staff = () => {
         </Box>
       )}
 
-      <Paper variant="outlined" sx={{ borderRadius: 2 }}>
+      <Paper variant="outlined" sx={{ borderRadius: "14px", overflow: "hidden" }}>
         {!users ? (
           <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}><CircularProgress /></Box>
         ) : (
@@ -176,10 +179,10 @@ const Staff = () => {
             <TableHead>
               <TableRow>
                 <TableCell>Name</TableCell>
-                <TableCell>Email</TableCell>
+                <TableCell sx={wide}>Email</TableCell>
                 <TableCell>Role</TableCell>
-                <TableCell>Added</TableCell>
-                <TableCell align="right">Actions</TableCell>
+                <TableCell sx={wide}>Added</TableCell>
+                <TableCell align="right" sx={wide}>Actions</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -189,9 +192,14 @@ const Staff = () => {
                   <TableRow key={user.id} data-testid={`staff-row-${user.email}`}>
                     <TableCell>
                       {user.name} {isMe && <Chip size="small" label="You" sx={{ ml: 1 }} />}
+                      {/* On a phone the other columns fold into this one. */}
+                      <Box sx={{ display: { xs: "block", md: "none" } }}>
+                        <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{user.email}</Typography>
+                        {!isMe && <Button size="small" onClick={() => resetPassword(user)} disabled={busyId === user.id} sx={{ px: 0 }}>Reset password</Button>}
+                      </Box>
                     </TableCell>
-                    <TableCell>{user.email}</TableCell>
-                    <TableCell sx={{ minWidth: 170 }}>
+                    <TableCell sx={wide}>{user.email}</TableCell>
+                    <TableCell sx={{ minWidth: { xs: 0, md: 170 }, verticalAlign: { xs: "top", md: "middle" } }}>
                       <TextField
                         select
                         size="small"
@@ -205,8 +213,8 @@ const Staff = () => {
                         <MenuItem value="citizen">Remove staff access</MenuItem>
                       </TextField>
                     </TableCell>
-                    <TableCell>{new Date(user.created_at || user.createdAt).toLocaleDateString()}</TableCell>
-                    <TableCell align="right">
+                    <TableCell sx={wide}>{formatDay((user.created_at || user.createdAt).slice(0, 10))}</TableCell>
+                    <TableCell align="right" sx={wide}>
                       <Button size="small" onClick={() => resetPassword(user)} disabled={isMe || busyId === user.id}>
                         Reset password
                       </Button>

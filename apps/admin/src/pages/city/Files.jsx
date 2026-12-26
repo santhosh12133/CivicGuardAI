@@ -46,7 +46,7 @@ const ImportRow = ({ job, isAdmin, onRemoved }) => {
     job.skipped > 0 && `${number.format(job.skipped)} about other things`, job.refused > 0 && `${number.format(job.refused)} refused`,
   ].filter(Boolean);
   return (
-    <Paper component="li" variant="outlined" sx={{ p: 2, borderRadius: 3 }} aria-label={job.filename}>
+    <Paper component="li" variant="outlined" sx={{ p: 2, borderRadius: "14px" }} aria-label={job.filename}>
       <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1, alignItems: "center" }}>
         <Typography sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>{job.filename}</Typography>
         <Chip size="small" variant="outlined" label={NAMES[job.kind]} />
@@ -113,7 +113,7 @@ const Files = ({ isAdmin, refresh }) => {
   return (
     <Stack spacing={2}>
       {isAdmin ? (
-        <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+        <Paper variant="outlined" sx={{ p: 2, borderRadius: "14px" }}>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems={{ sm: "center" }}>
             <TextField select size="small" label="What is in the file" value={chosen} onChange={(e) => setChosen(e.target.value)} sx={{ minWidth: 200 }}>
               {KINDS.map((item) => <MenuItem key={item.id} value={item.id}>{item.label}</MenuItem>)}

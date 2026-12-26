@@ -186,9 +186,13 @@ test('the issue list shows category and reporter, and filters and searches', asy
 
   await page.getByLabel('Search issues').fill('ravi');
   await expect(rows(page)).toHaveCount(1);
+  // The number a resident reads out on the phone.
+  await page.getByLabel('Search issues').fill(`CF-${seed.issues.pothole.slice(0, 8).toUpperCase()}`);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText('pothole', { ignoreCase: true });
   await page.getByLabel('Search issues').fill('');
 
-  await page.getByRole('button', { name: /Show Needs Review/ }).click();
+  await page.getByRole('button', { name: 'Show needs review' }).click();
   await expect(rows(page)).toHaveCount(2);
 });
 
@@ -449,12 +453,15 @@ test('a staff member signs in, cannot delete or manage staff, and changes their 
 
   await page.getByRole('button', { name: 'Issues', exact: true }).click();
   await expect(rows(page)).toHaveCount(3);
-  await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+  await rows(page).first().getByRole('link').first().click();
+  await expect(page.getByTestId('reference')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Delete/ })).toHaveCount(0);
 
   await page.goto('/staff');
   await expect(page).toHaveURL(/\/$/);
 
-  await page.getByRole('button', { name: 'Change password' }).click();
+  await page.getByRole('button', { name: 'Your account' }).click();
+  await page.getByRole('menuitem', { name: 'Change password' }).click();
   await page.getByLabel('Current password').fill(staffPassword);
   await page.getByLabel('New password', { exact: true }).fill('officer-new-password');
   await page.getByLabel('Confirm new password').fill('officer-new-password');
@@ -631,8 +638,9 @@ test('admin deletes an issue', async ({ page }) => {
   await login(page, seed.admin.email, seed.admin.password);
   await page.goto('/issues');
   page.on('dialog', (dialog) => dialog.accept());
-  const row = rows(page).filter({ hasText: 'Garbage pile on 5th Cross' });
-  await row.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('link', { name: 'Garbage pile on 5th Cross' }).click();
+  await page.getByRole('button', { name: 'Delete this issue' }).click();
+  await expect(page).toHaveURL(/\/issues$/);
   await expect(rows(page)).toHaveCount(2);
   await expect(rows(page).filter({ hasText: 'Garbage pile' })).toHaveCount(0);
 });

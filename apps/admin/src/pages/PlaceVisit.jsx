@@ -29,7 +29,7 @@ const PlaceVisit = () => {
       {error && <Alert severity="error">{error}</Alert>}
       {!place && !error && <CircularProgress />}
       {place && (
-        <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3 }}>
+        <Paper variant="outlined" sx={{ p: 2.5, borderRadius: "14px" }}>
           <Stack spacing={2}>
             <Box>
               <Typography variant="h6" component="h2" sx={{ overflowWrap: "anywhere" }}>{[place.address, place.ward].filter(Boolean).join(", ") || "No address in the file"}</Typography>

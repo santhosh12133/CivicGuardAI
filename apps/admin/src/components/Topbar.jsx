@@ -5,7 +5,6 @@ import {
   Typography,
   Box,
   Button,
-  Chip,
   Avatar,
   IconButton,
   Tooltip,
@@ -15,7 +14,13 @@ import {
   DialogActions,
   TextField,
   Alert,
+  ButtonBase,
+  Menu,
+  MenuItem,
+  ListItemIcon,
 } from '@mui/material';
+import KeyIcon from '@mui/icons-material/KeyOutlined';
+import ExpandIcon from '@mui/icons-material/ExpandMore';
 import MenuIcon from '@mui/icons-material/Menu';
 import DarkModeIcon from '@mui/icons-material/DarkModeOutlined';
 import LightModeIcon from '@mui/icons-material/LightModeOutlined';
@@ -106,6 +111,7 @@ const PAGE_TITLES = [
 
 const Topbar = ({ user, onMenuClick }) => {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [menuAt, setMenuAt] = useState(null);
   const { mode, toggle } = useColorMode();
   const { pathname } = useLocation();
   const title = (PAGE_TITLES.find(([prefix]) => (prefix === '/' ? pathname === '/' : pathname.startsWith(prefix))) || [])[1];
@@ -132,16 +138,27 @@ const Topbar = ({ user, onMenuClick }) => {
             {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
           </IconButton>
         </Tooltip>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ml: 1 }}>
+        <ButtonBase
+          onClick={(e) => setMenuAt(e.currentTarget)}
+          aria-label="Your account"
+          aria-haspopup="menu"
+          sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ml: 0.5, p: 0.75, borderRadius: 2, textAlign: 'left', '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' } }}
+        >
           <Avatar sx={{ width: 32, height: 32, bgcolor: 'primary.main', fontSize: 14, fontWeight: 700 }}>
             {name.trim()[0]?.toUpperCase() || '?'}
           </Avatar>
           <Box sx={{ display: { xs: 'none', sm: 'block' }, lineHeight: 1.2 }}>
             <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.2 }}>{name}</Typography>
-            {user?.role && <Chip size="small" label={user.role} sx={{ height: 18, fontSize: 11, textTransform: 'capitalize' }} />}
+            {user?.role && <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'capitalize', lineHeight: 1.2 }}>{user.role}</Typography>}
           </Box>
-          <Button size="small" onClick={() => setDialogOpen(true)}>Change password</Button>
-        </Box>
+          <ExpandIcon fontSize="small" sx={{ color: 'text.secondary', display: { xs: 'none', sm: 'block' } }} />
+        </ButtonBase>
+        <Menu anchorEl={menuAt} open={Boolean(menuAt)} onClose={() => setMenuAt(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
+          <MenuItem onClick={() => { setMenuAt(null); setDialogOpen(true); }}>
+            <ListItemIcon><KeyIcon fontSize="small" /></ListItemIcon>
+            Change password
+          </MenuItem>
+        </Menu>
       </Toolbar>
       <ChangePasswordDialog open={dialogOpen} onClose={() => setDialogOpen(false)} />
     </AppBar>

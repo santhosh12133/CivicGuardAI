@@ -39,7 +39,7 @@ const IssueMap = ({ issues, categories = [], height = 480, onOpen, interactive =
       sx={{
         height,
         minHeight: 320,
-        borderRadius: 3,
+        borderRadius: "14px",
         overflow: "hidden",
         border: 1,
         borderColor: "divider",

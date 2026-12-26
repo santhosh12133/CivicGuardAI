@@ -11,21 +11,19 @@ import {
   Stack,
   TextField,
   MenuItem,
+  Link,
+  Skeleton,
+  TablePagination,
+  useMediaQuery,
 } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import { DataGrid } from "@mui/x-data-grid";
-import DeleteIcon from "@mui/icons-material/Delete";
+import NoPhotoIcon from "@mui/icons-material/HideImageOutlined";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import DownloadIcon from "@mui/icons-material/FileDownloadOutlined";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 import { issuesAPI, errorText, thumbUrl } from "../api/api";
-import { useCategories, categoryLabel, STATUS_COLORS, STATUSES, PRIORITIES, priorityOf, formatDay, currentUser, evidenceBadge } from "../categories";
-
-const formatDate = (value) => {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString("en-IN", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-};
+import { useCategories, categoryLabel, STATUS_COLORS, STATUSES, PRIORITIES, priorityOf, formatDay, formatDateTime, currentUser, evidenceBadge, referenceOf } from "../categories";
 
 // Columns the server can sort by, and the name it uses for each direction.
 const SORTS = {
@@ -36,8 +34,42 @@ const SORTS = {
   support_count: { desc: "supported" },
 };
 
+const dueText = (issue) => (issue.due_date ? `Due ${formatDay(issue.due_date)}` : "");
+
+const Photo = ({ issue, width, height }) => {
+  const [failed, setFailed] = useState(false);
+  const shape = { width, height, borderRadius: "8px", flexShrink: 0 };
+  return issue.photo_url && !failed ? (
+    <Box component="img" src={thumbUrl(issue.photo_url)} loading="lazy" alt="" onError={() => setFailed(true)} sx={{ ...shape, objectFit: "cover", display: "block" }} />
+  ) : (
+    <Box sx={{ ...shape, bgcolor: "action.hover", color: "text.disabled", display: "flex", alignItems: "center", justifyContent: "center" }}><NoPhotoIcon fontSize="small" /></Box>
+  );
+};
+
+/** One issue on a phone, where a table has no room. */
+const IssueRow = ({ issue, categories }) => (
+  <Paper component="li" variant="outlined" sx={{ borderRadius: "14px", overflow: "hidden" }}>
+    <Box component={RouterLink} to={`/issue/${issue.id}`} sx={{ display: "flex", gap: 1.5, p: 1.5, color: "inherit", textDecoration: "none" }}>
+      <Photo issue={issue} width={76} height={76} />
+      <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+        <Typography sx={{ fontWeight: 600, lineHeight: 1.35 }}>{issue.title}</Typography>
+        <Typography variant="body2" color="text.secondary" noWrap>{categoryLabel(categories, issue.category)} · {issue.address || referenceOf(issue)}</Typography>
+        <Stack direction="row" sx={{ mt: 1, flexWrap: "wrap", gap: 0.75 }}>
+          <Chip size="small" label={issue.status} color={STATUS_COLORS[issue.status] || "default"} />
+          {["high", "urgent"].includes(issue.priority) && <Chip size="small" label={priorityOf(issue.priority).label} color={priorityOf(issue.priority).color} variant="outlined" />}
+          {issue.is_overdue && <Chip size="small" label="Overdue" color="error" variant="outlined" />}
+        </Stack>
+        <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75 }}>
+          {[issue.assignee?.name || "Unassigned", dueText(issue)].filter(Boolean).join(" · ")}
+        </Typography>
+      </Box>
+    </Box>
+  </Paper>
+);
+
 const Dashboard = () => {
   const navigate = useNavigate();
+  const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
   const categories = useCategories();
   const [searchParams, setSearchParams] = useSearchParams();
   const [issues, setIssues] = useState([]);
@@ -76,9 +108,6 @@ const Dashboard = () => {
     const timer = setTimeout(() => setFilter("q", search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search, query, setFilter]);
-
-  // Only admins may delete issues (the API returns 403 for staff).
-  const isAdmin = currentUser()?.role === "admin";
 
   const sort = sortModel.length ? SORTS[sortModel[0].field]?.[sortModel[0].sort] : undefined;
   const filters = {
@@ -124,18 +153,6 @@ const Dashboard = () => {
     issuesAPI.assignees().then(setAssignees).catch(() => {});
   }, []);
 
-  const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this issue? This action cannot be undone.")) return;
-    try {
-      setLoading(true);
-      await issuesAPI.delete(id);
-      await fetchIssues();
-    } catch (err) {
-      setError(errorText(err, "Failed to delete issue"));
-      setLoading(false);
-    }
-  };
-
   const handleExport = async () => {
     try {
       setExporting(true);
@@ -152,55 +169,31 @@ const Dashboard = () => {
     {
       field: "thumb",
       headerName: "",
-      width: 80,
-      sortable: false,
-      filterable: false,
-      renderCell: (params) =>
-        params.row.photo_url ? (
-          <img
-            src={thumbUrl(params.row.photo_url)}
-            loading="lazy"
-            onError={(e) => { e.currentTarget.style.visibility = "hidden"; }}
-            alt=""
-            style={{ width: 56, height: 40, objectFit: "cover", borderRadius: 6, marginTop: 6 }}
-          />
-        ) : null,
-    },
-    { field: "title", headerName: "Title", flex: 1, minWidth: 220, sortable: false },
-    {
-      field: "actions",
-      headerName: "",
-      width: isAdmin ? 124 : 80,
+      width: 84,
       sortable: false,
       filterable: false,
       disableColumnMenu: true,
+      renderCell: (params) => <Box sx={{ display: "flex", alignItems: "center", height: "100%" }}><Photo issue={params.row} width={60} height={44} /></Box>,
+    },
+    {
+      field: "title",
+      headerName: "Issue",
+      flex: 1,
+      minWidth: 300,
+      sortable: false,
       renderCell: (params) => (
-        <Box sx={{ display: "flex", gap: 0.5, alignItems: "center", height: "100%" }}>
-          <Button size="small" variant="outlined" onClick={() => navigate(`/issue/${params.row.id}`)}>
-            View
-          </Button>
-          {isAdmin && (
-            <Tooltip title="Delete issue">
-              <IconButton
-                size="small"
-                color="error"
-                aria-label="Delete"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDelete(params.row.id);
-                }}
-              >
-                <DeleteIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-          )}
+        <Box sx={{ display: "flex", flexDirection: "column", justifyContent: "center", height: "100%", lineHeight: 1.35, minWidth: 0 }}>
+          <Link component={RouterLink} to={`/issue/${params.row.id}`} color="text.primary" underline="hover" noWrap sx={{ fontWeight: 600 }} title={params.row.title}>
+            {params.row.title}
+          </Link>
+          <Typography variant="caption" color="text.secondary" noWrap>{[referenceOf(params.row), params.row.address].filter(Boolean).join(" · ")}</Typography>
         </Box>
       ),
     },
     {
       field: "category",
       headerName: "Category",
-      width: 140,
+      width: 160,
       sortable: false,
       renderCell: (params) => categoryLabel(categories, params.row.category),
     },
@@ -282,23 +275,41 @@ const Dashboard = () => {
       field: "created_at",
       headerName: "Reported",
       width: 190,
-      renderCell: (params) => formatDate(params.row.created_at || params.row.createdAt),
+      renderCell: (params) => formatDateTime(params.row.created_at || params.row.createdAt),
     },
   ];
 
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2, flexWrap: "wrap", gap: 1 }}>
-        <Typography variant="h4" component="h1">
-          Issues
-        </Typography>
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap", gap: 1 }}>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2, gap: 1 }}>
+        <Box>
+          <Typography variant="h4" component="h1">Issues</Typography>
+          <Typography variant="body2" color="text.secondary">{total === 1 ? "1 issue" : `${total.toLocaleString("en-IN")} issues`}</Typography>
+        </Box>
+        <Stack direction="row" alignItems="center" sx={{ gap: 0.5 }}>
+          <Tooltip title="Refresh">
+            <IconButton onClick={fetchIssues} aria-label="Refresh">
+              <RefreshIcon />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Save these issues as a spreadsheet">
+            <span>
+              <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting || !total}>
+                {exporting ? "Exporting…" : "Export CSV"}
+              </Button>
+            </span>
+          </Tooltip>
+        </Stack>
+      </Stack>
+
+      <Box role="search" sx={{ display: "grid", gap: 1.25, mb: 2, gridTemplateColumns: { xs: "1fr 1fr", md: "minmax(240px, 2fr) repeat(4, minmax(130px, 1fr))" } }}>
           <TextField
             size="small"
-            placeholder="Search issues..."
+            placeholder="Search by title, place, person or number"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             inputProps={{ "aria-label": "Search issues", maxLength: 100 }}
+            sx={{ gridColumn: { xs: "1 / -1", md: "auto" } }}
           />
           <TextField
             select
@@ -306,7 +317,7 @@ const Dashboard = () => {
             label="Status"
             value={statusFilter}
             onChange={(e) => setFilter("status", e.target.value)}
-            sx={{ minWidth: 140 }}
+            sx={{ minWidth: 0 }}
           >
             <MenuItem value="">All statuses</MenuItem>
             <MenuItem value="unresolved">Unresolved</MenuItem>
@@ -320,7 +331,7 @@ const Dashboard = () => {
             label="Category"
             value={categoryFilter}
             onChange={(e) => setFilter("category", e.target.value)}
-            sx={{ minWidth: 170 }}
+            sx={{ minWidth: 0 }}
           >
             <MenuItem value="">All categories</MenuItem>
             {categories.map((category) => (
@@ -333,7 +344,7 @@ const Dashboard = () => {
             label="Assigned to"
             value={assignedFilter}
             onChange={(e) => setFilter("assigned", e.target.value)}
-            sx={{ minWidth: 160 }}
+            sx={{ minWidth: 0 }}
           >
             <MenuItem value="">Anyone</MenuItem>
             <MenuItem value="me">Me</MenuItem>
@@ -348,41 +359,30 @@ const Dashboard = () => {
             label="Priority"
             value={priorityFilter}
             onChange={(e) => setFilter("priority", e.target.value)}
-            sx={{ minWidth: 130 }}
+            sx={{ minWidth: 0 }}
           >
             <MenuItem value="">Any priority</MenuItem>
             {PRIORITIES.map((p) => <MenuItem key={p.id} value={p.id}>{p.label}</MenuItem>)}
           </TextField>
+        <Stack direction="row" sx={{ gridColumn: "1 / -1", gap: 1, flexWrap: "wrap" }}>
           <Button
             variant={overdueOnly ? "contained" : "outlined"}
-            color={overdueOnly ? "error" : "inherit"}
-            size="small"
+            color={overdueOnly ? "error" : "primary"}
+            aria-pressed={overdueOnly}
             onClick={() => setFilter("overdue", overdueOnly ? "" : "1")}
           >
             {overdueOnly ? "Overdue only" : "Show overdue"}
           </Button>
           <Button
             variant={reviewOnly ? "contained" : "outlined"}
-            color={reviewOnly ? "error" : "inherit"}
-            size="small"
+            color={reviewOnly ? "error" : "primary"}
+            aria-pressed={reviewOnly}
             onClick={() => setFilter("review", reviewOnly ? "" : "1")}
           >
-            {reviewOnly ? "Needs Review only" : "Show Needs Review"}
+            {reviewOnly ? "Needs review only" : "Show needs review"}
           </Button>
-          <Tooltip title="Save these issues as a spreadsheet">
-            <span>
-              <Button size="small" variant="outlined" color="inherit" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting || !total}>
-                {exporting ? "Exporting…" : "Export CSV"}
-              </Button>
-            </span>
-          </Tooltip>
-          <Tooltip title="Refresh">
-            <IconButton onClick={fetchIssues} aria-label="Refresh">
-              <RefreshIcon />
-            </IconButton>
-          </Tooltip>
         </Stack>
-      </Stack>
+      </Box>
 
       {error && (
         <Alert severity="error" sx={{ mb: 2 }}>
@@ -390,43 +390,57 @@ const Dashboard = () => {
         </Alert>
       )}
 
-      <Paper variant="outlined" sx={{ p: { xs: 1, md: 2 }, borderRadius: 3 }}>
-        <Box sx={{ height: 640, width: "100%" }}>
-          <DataGrid
-            rows={issues}
-            columns={columns}
-            loading={loading}
-            rowCount={total}
-            paginationMode="server"
-            paginationModel={paging}
-            onPaginationModelChange={setPaging}
-            sortingMode="server"
-            sortModel={sortModel}
-            onSortModelChange={(model) => {
-              setSortModel(model);
-              setPaging((current) => ({ ...current, page: 0 }));
-            }}
-            filterMode="server"
-            disableColumnFilter
-            getRowId={(row) => row.id}
-            getRowClassName={(params) => (params.row.is_overdue ? "row-overdue" : "")}
-            rowHeight={56}
-            pageSizeOptions={[10, 25, 50]}
-            disableRowSelectionOnClick
-            // At most 50 rows per page: render every column so off-screen ones (reached by
-            // scrolling sideways) are complete and searchable with the browser's find.
-            disableVirtualization
-            onRowClick={(params) => navigate(`/issue/${params.row.id}`)}
-            localeText={{ noRowsLabel: "No issues match these filters" }}
-            sx={{
-              border: "none",
-              "& .MuiDataGrid-columnHeaderTitle": { fontWeight: 700 },
-              "& .MuiDataGrid-row": { cursor: "pointer" },
-              "& .row-overdue": { boxShadow: (theme) => `inset 3px 0 0 ${theme.palette.error.main}` },
-            }}
-          />
-        </Box>
-      </Paper>
+      {phone ? (
+        <>
+          <Stack component="ul" spacing={1.25} aria-label="Issues" sx={{ listStyle: "none", m: 0, p: 0 }}>
+            {loading && !issues.length && [0, 1, 2].map((key) => <Skeleton key={key} component="li" variant="rounded" height={124} sx={{ borderRadius: "14px" }} />)}
+            {issues.map((issue) => <IssueRow key={issue.id} issue={issue} categories={categories} />)}
+          </Stack>
+          {!loading && !issues.length && <Typography color="text.secondary" sx={{ py: 4, textAlign: "center" }}>No issues match these filters</Typography>}
+          {total > 0 && (
+            <TablePagination component="div" count={total} page={paging.page} rowsPerPage={paging.pageSize} rowsPerPageOptions={[]}
+              onPageChange={(_, page) => setPaging((current) => ({ ...current, page }))} />
+          )}
+        </>
+      ) : (
+        <Paper variant="outlined" sx={{ overflow: "hidden", borderRadius: "14px" }}>
+          <Box sx={{ height: 640, width: "100%" }}>
+            <DataGrid
+              rows={issues}
+              columns={columns}
+              loading={loading}
+              rowCount={total}
+              paginationMode="server"
+              paginationModel={paging}
+              onPaginationModelChange={setPaging}
+              sortingMode="server"
+              sortModel={sortModel}
+              onSortModelChange={(model) => {
+                setSortModel(model);
+                setPaging((current) => ({ ...current, page: 0 }));
+              }}
+              filterMode="server"
+              disableColumnFilter
+              getRowId={(row) => row.id}
+              getRowClassName={(params) => (params.row.is_overdue ? "row-overdue" : "")}
+              rowHeight={64}
+              pageSizeOptions={[10, 25, 50]}
+              disableRowSelectionOnClick
+              // At most 50 rows per page: render every column so off-screen ones (reached by
+              // scrolling sideways) are complete and searchable with the browser's find.
+              disableVirtualization
+              onRowClick={(params) => navigate(`/issue/${params.row.id}`)}
+              localeText={{ noRowsLabel: "No issues match these filters" }}
+              sx={{
+                border: "none",
+                "& .MuiDataGrid-columnHeaderTitle": { fontWeight: 700 },
+                "& .MuiDataGrid-row": { cursor: "pointer" },
+                "& .row-overdue": { boxShadow: (theme) => `inset 3px 0 0 ${theme.palette.error.main}` },
+              }}
+            />
+          </Box>
+        </Paper>
+      )}
     </Box>
   );
 };

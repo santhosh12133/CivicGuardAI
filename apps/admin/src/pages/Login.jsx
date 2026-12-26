@@ -12,6 +12,7 @@ import {
 import GoogleIcon from "@mui/icons-material/Google";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { adminAuth, session } from "../api/api";
+import DemoNotice from "../components/DemoNotice";
 import Logo from "../components/Logo";
 import { STATUS_HEX } from "../theme/theme";
 
@@ -267,7 +268,9 @@ const Login = () => {
   };
 
   return (
-    <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.paper" }}>
+    <Box sx={{ display: "flex", flexDirection: "column", minHeight: "100vh", bgcolor: "background.paper" }}>
+    <DemoNotice />
+    <Box sx={{ display: "flex", flex: 1 }}>
       <BrandPanel />
 
       <Box sx={{ flex: 1, display: "flex", flexDirection: "column", px: { xs: 3, sm: 6 }, py: { xs: 3, sm: 5 } }}>
@@ -338,6 +341,7 @@ const Login = () => {
           </Typography>
         </Box>
       </Box>
+    </Box>
     </Box>
   );
 };

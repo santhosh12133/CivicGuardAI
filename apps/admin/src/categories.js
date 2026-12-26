@@ -80,6 +80,13 @@ export const formatDay = (value) => {
   return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 };
 
+/** Date and time the way they are written in India: 27 Dec 2026, 09:15 am. */
+export const formatDateTime = (value) =>
+  new Date(value).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** The number people quote on the phone or in a letter. The search finds it. */
+export const referenceOf = (issue) => `CF-${issue.id.slice(0, 8).toUpperCase()}`;
+
 export const currentUser = () => {
   try {
     return JSON.parse(localStorage.getItem("admin_user") || "null");

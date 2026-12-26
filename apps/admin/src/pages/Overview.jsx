@@ -17,7 +17,6 @@ import {
   TableRow,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import { LineChart } from "@mui/x-charts/LineChart";
 import { PieChart } from "@mui/x-charts/PieChart";
 import { BarChart } from "@mui/x-charts/BarChart";
 import { useNavigate } from "react-router-dom";
@@ -49,25 +48,44 @@ const StatCard = ({ label, value, hint, color, onClick }) => (
     aria-label={`${label}: ${value}`}
     sx={{
       p: 2,
-      borderRadius: 3,
-      position: "relative",
-      overflow: "hidden",
+      borderRadius: "14px",
       cursor: onClick ? "pointer" : "default",
-      transition: "border-color .15s, transform .15s",
-      "&:hover": onClick ? { borderColor: "primary.main", transform: "translateY(-1px)" } : {},
-      "&::before": { content: '""', position: "absolute", left: 0, top: 0, bottom: 0, width: 4, bgcolor: color || "primary.main" },
+      transition: "border-color .15s",
+      "&:hover, &:focus-visible": onClick ? { borderColor: "primary.main" } : {},
     }}
   >
-    <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>{label}</Typography>
-    <Typography variant="h4" sx={{ fontWeight: 800, mt: 0.5 }} data-testid={`stat-${label}`}>
+    <Stack direction="row" alignItems="center" spacing={1}>
+      {color && <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: color, flexShrink: 0 }} />}
+      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>{label}</Typography>
+    </Stack>
+    <Typography variant="h4" sx={{ fontWeight: 700, mt: 0.5, fontVariantNumeric: "tabular-nums" }} data-testid={`stat-${label}`}>
       {value}
     </Typography>
-    {hint && <Typography variant="caption" color="text.secondary">{hint}</Typography>}
+    {hint && <Typography variant="caption" color="text.secondary" component="p" sx={{ lineHeight: 1.4, mt: 0.25 }}>{hint}</Typography>}
   </Paper>
 );
 
+const CardRow = ({ title, columns, children }) => (
+  <Box component="section" aria-label={title} sx={{ mb: 3 }}>
+    <Typography variant="subtitle2" component="h2" color="text.secondary" sx={{ mb: 1 }}>{title}</Typography>
+    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(3, 1fr)", lg: `repeat(${columns}, 1fr)` }, gap: { xs: 1.5, md: 2 } }}>{children}</Box>
+  </Box>
+);
+
+/** Days, or weeks when there are too many days to tell apart. */
+const columnsFor = (daily) => {
+  if (daily.length <= 31) return { unit: "day", rows: daily };
+  const weeks = [];
+  // From the end, so that the newest week is a full one.
+  for (let end = daily.length; end > 0; end -= 7) {
+    const week = daily.slice(Math.max(0, end - 7), end);
+    weeks.unshift({ date: week[0].date, reported: week.reduce((n, d) => n + d.reported, 0), resolved: week.reduce((n, d) => n + d.resolved, 0) });
+  }
+  return { unit: "week", rows: weeks };
+};
+
 const Panel = ({ title, subtitle, action, children, sx }) => (
-  <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3, minWidth: 0, ...sx }}>
+  <Paper variant="outlined" sx={{ p: 2.5, borderRadius: "14px", minWidth: 0, ...sx }}>
     <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 1.5, gap: 1 }}>
       <Box>
         <Typography variant="h6" component="h2">{title}</Typography>
@@ -167,7 +185,7 @@ const Overview = () => {
     (a, b) => (stats.byCategory[b.id] || 0) - (stats.byCategory[a.id] || 0)
   );
   const { range, assignment } = stats;
-  const daily = range.daily;
+  const trend = columnsFor(range.daily);
   const statusData = STATUSES.map((status) => ({
     id: status,
     value: stats.byStatus[status] || 0,
@@ -194,47 +212,55 @@ const Overview = () => {
             aria-label="Period"
           >
             {PERIODS.map((period) => (
-              <ToggleButton key={period.days} value={period.days} sx={{ px: 1.5 }}>{period.label}</ToggleButton>
+              <ToggleButton key={period.days} value={period.days} sx={{ px: 1.5, whiteSpace: "nowrap" }}>{period.label}</ToggleButton>
             ))}
           </ToggleButtonGroup>
-          <Button variant="contained" onClick={() => goToIssues()}>View all issues</Button>
+          <Button variant="contained" onClick={() => goToIssues()} sx={{ whiteSpace: "nowrap" }}>View all issues</Button>
         </Stack>
       </Stack>
       {loading && <LinearProgress sx={{ mb: 2, borderRadius: 1 }} />}
 
-      <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 2, mb: 3 }}>
+      <CardRow title="All issues" columns={4}>
         <StatCard label="Total issues" value={stats.total} onClick={() => goToIssues()} />
         <StatCard label="Open" value={stats.byStatus.Open} color={STATUS_HEX.Open} onClick={() => goToIssues({ status: "Open" })} />
         <StatCard label="In Progress" value={stats.byStatus["In Progress"]} color={STATUS_HEX["In Progress"]} onClick={() => goToIssues({ status: "In Progress" })} />
         <StatCard label="Resolved" value={stats.byStatus.Resolved} color={STATUS_HEX.Resolved} onClick={() => goToIssues({ status: "Resolved" })} />
-        <StatCard label="Needs review" value={stats.needsReview} color="error.main" hint="Unresolved, evidence unverified" onClick={() => goToIssues({ review: "1", status: "unresolved" })} />
-        <StatCard label="Overdue" value={stats.overdue} color="error.main" hint="Past due date, or open 7+ days" onClick={() => goToIssues({ overdue: "1" })} />
-        <StatCard label="Assigned to me" value={assignment.mine} color="secondary.main" hint="Unresolved" onClick={() => goToIssues({ assigned: "me", status: "unresolved" })} />
-        <StatCard label="Unassigned" value={assignment.unassigned} color="text.secondary" hint="Unresolved, no owner" onClick={() => goToIssues({ assigned: "none", status: "unresolved" })} />
-        {stats.repairs && <StatCard label="Repair checks due" value={stats.repairs.due} color="warning.main" hint="Repairs to look at again" onClick={() => navigate("/checks")} />}
-      </Box>
+      </CardRow>
+      <CardRow title="Needs attention" columns={stats.repairs ? 5 : 4}>
+        <StatCard label="Overdue" value={stats.overdue} hint="Past the due date, or open for over 7 days" onClick={() => goToIssues({ overdue: "1" })} />
+        <StatCard label="Unassigned" value={assignment.unassigned} hint="Nobody is handling it yet" onClick={() => goToIssues({ assigned: "none", status: "unresolved" })} />
+        <StatCard label="Needs review" value={stats.needsReview} hint="Photo or place not confirmed" onClick={() => goToIssues({ review: "1", status: "unresolved" })} />
+        {stats.repairs && <StatCard label="Repair checks due" value={stats.repairs.due} hint="Repairs to look at again" onClick={() => navigate("/checks")} />}
+        <StatCard label="Assigned to me" value={assignment.mine} hint="Your open work" onClick={() => goToIssues({ assigned: "me", status: "unresolved" })} />
+      </CardRow>
 
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "2fr 1fr" }, gap: 2, mb: 2 }}>
         <Panel
           title="Reported vs resolved"
-          subtitle={`${range.reported} reported · ${range.resolved} resolved · average time to resolve ${formatHours(range.avgResolutionHours)}`}
+          subtitle={`Per ${trend.unit}. ${range.reported} reported, ${range.resolved} resolved, ${formatHours(range.avgResolutionHours)} on average to resolve`}
         >
           <Box role="img" aria-label={`Reported and resolved per day: ${range.reported} reported, ${range.resolved} resolved`} data-testid="trend-chart">
-            <LineChart
+            <BarChart
               height={280}
               xAxis={[{
-                scaleType: "point",
-                data: daily.map((d) => d.date),
-                valueFormatter: (value) => formatDay(value).replace(/ \d{4}$/, ""),
+                scaleType: "band",
+                data: trend.rows.map((row) => row.date),
+                valueFormatter: (value, { location }) => {
+                  const day = formatDay(value).replace(/ \d{4}$/, "");
+                  return trend.unit === "week" && location === "tooltip" ? `Week from ${day}` : day;
+                },
                 tickLabelStyle: { fontSize: 11 },
+                categoryGapRatio: 0.35,
+                barGapRatio: 0.1,
               }]}
-              yAxis={[{ min: 0, tickMinStep: 1 }]}
+              yAxis={[{ min: 0, tickMinStep: 1, disableLine: true, disableTicks: true }]}
+              grid={{ horizontal: true }}
               series={[
-                { data: daily.map((d) => d.reported), label: "Reported", color: theme.palette.primary.main, showMark: false, area: true, curve: "monotoneX" },
-                { data: daily.map((d) => d.resolved), label: "Resolved", color: STATUS_HEX.Resolved, showMark: false, curve: "monotoneX" },
+                { data: trend.rows.map((row) => row.reported), label: "Reported", color: theme.palette.primary.main },
+                { data: trend.rows.map((row) => row.resolved), label: "Resolved", color: STATUS_HEX.Resolved },
               ]}
-              margin={{ left: 8, right: 16, top: 16, bottom: 8 }}
-              sx={{ "& .MuiAreaElement-root": { fillOpacity: 0.12 } }}
+              borderRadius={3}
+              margin={{ left: 0, right: 8, top: 16, bottom: 8 }}
             />
           </Box>
         </Panel>

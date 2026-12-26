@@ -14,11 +14,13 @@ import {
   CardMedia,
   Stack,
   Divider,
+  Link,
 } from "@mui/material";
 import BackIcon from "@mui/icons-material/ArrowBack";
+import DeleteIcon from "@mui/icons-material/DeleteOutline";
 import UploadIcon from "@mui/icons-material/CloudUpload";
 import { issuesAPI } from "../api/api";
-import { useCategories, categoryLabel, STATUS_COLORS, STATUSES, PRIORITIES, priorityOf, formatDay, currentUser, evidenceBadge } from "../categories";
+import { useCategories, categoryLabel, STATUS_COLORS, STATUSES, PRIORITIES, priorityOf, formatDay, formatDateTime, currentUser, evidenceBadge, referenceOf } from "../categories";
 import IssueMap from "../components/IssueMap";
 import EvidenceCard from "../components/EvidenceCard";
 import RepairCard from "../components/RepairCard";
@@ -32,6 +34,29 @@ const Field = ({ label, children }) => (
     {children}
   </Box>
 );
+
+/** The problem, and next to it the finished work. */
+const Photos = ({ issue }) => {
+  const photos = [
+    issue.photo_url && { url: issue.photo_url, alt: "Issue", label: "As reported", on: issue.created_at },
+    issue.resolved_photo_url && { url: issue.resolved_photo_url, alt: "Resolved", label: "After the repair", on: issue.resolved_at },
+  ].filter(Boolean);
+  if (!photos.length) return null;
+  return (
+    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: photos.length > 1 ? "1fr 1fr" : "1fr" }, gap: 1.5, mb: 2.5 }}>
+      {photos.map((photo) => (
+        <Box component="figure" key={photo.alt} sx={{ m: 0 }}>
+          <Link href={photo.url} target="_blank" rel="noreferrer" aria-label={`${photo.label}: open the photo`}>
+            <CardMedia component="img" image={photo.url} alt={photo.alt} sx={{ width: "100%", aspectRatio: "4 / 3", borderRadius: "10px", objectFit: "contain", bgcolor: "action.hover" }} />
+          </Link>
+          <Typography component="figcaption" variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+            <Box component="span" sx={{ fontWeight: 600, color: "text.primary" }}>{photo.label}</Box>{photo.on ? `, ${formatDateTime(photo.on)}` : ""}
+          </Typography>
+        </Box>
+      ))}
+    </Box>
+  );
+};
 
 const describeUpdate = (update) => {
   if (update.from_status === null && update.to_status === "Open") return "Reported";
@@ -53,7 +78,7 @@ const Timeline = ({ updates }) => (
         <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap" }}>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>{describeUpdate(update)}</Typography>
           <Typography variant="caption" color="text.secondary">
-            {new Date(update.created_at).toLocaleString()} · {authorText(update.author)}
+            {formatDateTime(update.created_at)} · {authorText(update.author)}
           </Typography>
         </Stack>
         {update.note && <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>{update.note}</Typography>}
@@ -222,6 +247,20 @@ const IssueDetails = ({ id }) => {
     }
   };
 
+  // Only admins may delete issues (the API returns 403 for staff).
+  const isAdmin = currentUser()?.role === "admin";
+  const handleDelete = async () => {
+    if (!window.confirm(`Delete "${issue.title}" with its photos and history? This can't be undone.`)) return;
+    try {
+      setUpdating(true);
+      await issuesAPI.delete(id);
+      navigate("/issues", { replace: true });
+    } catch (err) {
+      showError(errorMessage(err, "Failed to delete the issue"));
+      setUpdating(false);
+    }
+  };
+
   const handleFileSelect = (event) => {
     const file = event.target.files[0];
     if (file) {
@@ -270,13 +309,15 @@ const IssueDetails = ({ id }) => {
   }
 
   return (
-    <Box sx={{ p: { xs: 2, md: 3 }, maxWidth: 1280 }}>
-      <Box sx={{ display: "flex", alignItems: "center", mb: 3 }}>
-        <Button startIcon={<BackIcon />} onClick={() => navigate("/issues")} sx={{ mr: 2 }}>
-          Back to issues
-        </Button>
-        <Typography variant="h4" component="h1">
-          Issue Details
+    <Box sx={{ p: { xs: 2, md: 3 } }}>
+      <Button size="small" startIcon={<BackIcon />} onClick={() => navigate("/issues")} sx={{ ml: -0.75, mb: 1 }}>
+        Back to issues
+      </Button>
+      <Box sx={{ mb: 2.5 }}>
+        <Typography variant="h4" component="h1" sx={{ fontSize: { xs: 24, md: 30 }, overflowWrap: "anywhere" }}>{issue.title}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Box component="span" sx={{ fontWeight: 600, color: "text.primary" }} data-testid="reference">{referenceOf(issue)}</Box>
+          {" · "}Reported {formatDateTime(issue.created_at)}
         </Typography>
       </Box>
 
@@ -292,11 +333,7 @@ const IssueDetails = ({ id }) => {
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "3fr 2fr" }, gap: 2, alignItems: "start" }}>
         <Card>
           <CardContent>
-            <Typography variant="h5" gutterBottom>
-              {issue.title}
-            </Typography>
-
-            <Stack direction="row" spacing={1} sx={{ mb: 2.5, flexWrap: "wrap", gap: 1 }}>
+            <Stack direction="row" sx={{ mb: 2, flexWrap: "wrap", gap: 1 }}>
               <Chip label={issue.status} color={STATUS_COLORS[issue.status] || "default"} />
               <Chip label={categoryLabel(categories, issue.category)} variant="outlined" />
               <Chip
@@ -318,6 +355,8 @@ const IssueDetails = ({ id }) => {
               )}
             </Stack>
 
+            <Photos issue={issue} />
+
             <Field label="Description">
               <Typography variant="body1" sx={{ whiteSpace: "pre-wrap" }}>{issue.description}</Typography>
             </Field>
@@ -325,7 +364,7 @@ const IssueDetails = ({ id }) => {
             <Field label="Reported by">
               {issue.reporter ? (
                 <Typography variant="body1">
-                  {issue.reporter.name} · <a href={`mailto:${issue.reporter.email}`}>{issue.reporter.email}</a>
+                  {issue.reporter.name} · {issue.reporter.email ? <Link href={`mailto:${issue.reporter.email}`}>{issue.reporter.email}</Link> : "signed in by phone"}
                 </Typography>
               ) : (
                 <Typography variant="body2" color="text.secondary">
@@ -345,28 +384,11 @@ const IssueDetails = ({ id }) => {
               <IssueMap issues={[issue]} categories={categories} height={260} />
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                 {issue.latitude}, {issue.longitude} ·{" "}
-                <a href={`https://www.google.com/maps/search/?api=1&query=${issue.latitude},${issue.longitude}`} target="_blank" rel="noreferrer">
+                <Link href={`https://www.google.com/maps/search/?api=1&query=${issue.latitude},${issue.longitude}`} target="_blank" rel="noreferrer">
                   Open in Google Maps
-                </a>
+                </Link>
               </Typography>
             </Field>
-
-            <Field label="Reported on">
-              <Typography variant="body2" color="text.secondary">
-                {new Date(issue.created_at || issue.createdAt).toLocaleString()}
-              </Typography>
-            </Field>
-
-            {issue.photo_url && (
-              <Field label="Issue photo">
-                <CardMedia component="img" image={issue.photo_url} alt="Issue" sx={{ width: "100%", borderRadius: 1, objectFit: "contain" }} />
-              </Field>
-            )}
-            {issue.resolved_photo_url && (
-              <Field label="Resolution photo">
-                <CardMedia component="img" image={issue.resolved_photo_url} alt="Resolved" sx={{ width: "100%", borderRadius: 1, objectFit: "contain" }} />
-              </Field>
-            )}
           </CardContent>
         </Card>
 
@@ -439,6 +461,11 @@ const IssueDetails = ({ id }) => {
               )}
             </CardContent>
           </Card>
+          {isAdmin && (
+            <Button color="error" startIcon={<DeleteIcon />} onClick={handleDelete} disabled={updating} sx={{ alignSelf: "flex-start" }}>
+              Delete this issue
+            </Button>
+          )}
         </Stack>
       </Box>
     </Box>

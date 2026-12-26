@@ -6,7 +6,7 @@ import { READINGS, count, number, percent } from "../../city";
 import MarkedNote from "../../components/MarkedNote";
 
 const Section = ({ title, children }) => (
-  <Paper component="section" aria-label={title} variant="outlined" sx={{ p: 2.5, borderRadius: 3 }}>
+  <Paper component="section" aria-label={title} variant="outlined" sx={{ p: 2.5, borderRadius: "14px" }}>
     <Typography variant="h6" gutterBottom>{title}</Typography>
     <Stack spacing={1.5}>{children}</Stack>
   </Paper>

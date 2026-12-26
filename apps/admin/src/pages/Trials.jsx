@@ -101,7 +101,7 @@ const Trials = () => {
       {trials?.length === 0 && <Typography color="text.secondary">No trial yet. {isAdmin ? "Add the city's file of complaints first, then start one." : "An admin starts them."}</Typography>}
       <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }} aria-label="Trials">
         {trials?.map((trial) => (
-          <Paper component="li" key={trial.id} variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+          <Paper component="li" key={trial.id} variant="outlined" sx={{ p: 2, borderRadius: "14px" }}>
             <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1, alignItems: "center" }}>
               <Link component={RouterLink} to={`/trials/${trial.id}`} sx={{ fontWeight: 600 }}>{trial.name}</Link>
               <Chip size="small" label={trial.status === "finished" ? "Finished" : "Running"} color={trial.status === "finished" ? "success" : "info"} />

@@ -4,6 +4,7 @@ import { Box, CircularProgress } from "@mui/material";
 import Login from "./pages/Login";
 import Sidebar from "./components/Sidebar";
 import Topbar from "./components/Topbar";
+import DemoNotice from "./components/DemoNotice";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { authAPI, session } from "./api/api";
 import { currentUser } from "./categories";
@@ -63,6 +64,7 @@ const ProtectedLayout = ({ children, adminOnly = false }) => {
     <Box sx={{ display: "flex", height: "100vh", bgcolor: "background.default" }}>
       <Sidebar user={user} mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
       <Box sx={{ flexGrow: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
+        <DemoNotice />
         <Topbar user={user} onMenuClick={() => setMobileOpen(true)} />
         <Box component="main" sx={{ flexGrow: 1, overflow: "auto" }}>
           <Box sx={{ maxWidth: 1440, mx: "auto" }}>

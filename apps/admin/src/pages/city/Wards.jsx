@@ -44,7 +44,7 @@ const Wards = () => {
               : "This list can't be tested yet: there are too few complaints, or the wards were redrawn a short time ago."}
             {data.window < 365 && ` The wards were redrawn, so only the last ${data.window} days count.`}
           </Alert>
-          <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 3 }}>
+          <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: "14px" }}>
             <Table size="small" aria-label="Wards to inspect first">
               <TableHead>
                 <TableRow>

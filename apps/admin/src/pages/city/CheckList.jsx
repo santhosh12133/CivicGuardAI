@@ -207,7 +207,7 @@ const CaseDialog = ({ id, onClose, onChanged }) => {
 const Row = ({ record, categories, onOpen }) => {
   const why = REASONS[record.check_reason];
   return (
-    <Paper component="li" variant="outlined" sx={{ p: 2, borderRadius: 3 }} aria-label={`Complaint ${record.ref}`}>
+    <Paper component="li" variant="outlined" sx={{ p: 2, borderRadius: "14px" }} aria-label={`Complaint ${record.ref}`}>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} justifyContent="space-between">
         <Box sx={{ minWidth: 0 }}>
           <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1, mb: 0.75 }}>

@@ -25,7 +25,7 @@ const CheckRow = ({ check, categories, onVisit }) => {
   const photo = check.photo_url || issue.resolved_photo_url || issue.photo_url;
   const reports = check.earlier_reports;
   return (
-    <Paper component="li" variant="outlined" sx={{ p: 2, borderRadius: 3 }} aria-label={issue.title}>
+    <Paper component="li" variant="outlined" sx={{ p: 2, borderRadius: "14px" }} aria-label={issue.title}>
       <Stack direction="row" spacing={2}>
         <Photo url={photo} alt={check.photo_url ? "Photo of the visit" : "Photo of the place"} />
         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
@@ -109,7 +109,7 @@ const RepairChecks = () => {
   }, [load]);
 
   return (
-    <Box sx={{ p: { xs: 2, md: 3 }, maxWidth: 980 }}>
+    <Box sx={{ p: { xs: 2, md: 3 } }}>
       <Typography variant="h4" component="h1">Repair checks</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         Did the repair hold? Each one is looked at again after 30 and 90 days. If the damage is back, the issue opens again.
@@ -129,12 +129,12 @@ const RepairChecks = () => {
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {saved && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSaved("")}>{saved}</Alert>}
 
-      <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
-        {!data && !error && [0, 1, 2].map((key) => <Skeleton key={key} component="li" variant="rounded" height={144} sx={{ borderRadius: 3 }} />)}
+      <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" }, gap: 1.5, alignItems: "start" }}>
+        {!data && !error && [0, 1, 2].map((key) => <Skeleton key={key} component="li" variant="rounded" height={144} sx={{ borderRadius: "14px" }} />)}
         {data?.checks.map((check) => <CheckRow key={check.id} check={check} categories={categories} onVisit={setVisiting} />)}
-      </Stack>
+      </Box>
       {data?.total === 0 && (
-        <Paper variant="outlined" sx={{ p: 4, borderRadius: 3, textAlign: "center" }}>
+        <Paper variant="outlined" sx={{ p: 4, borderRadius: "14px", textAlign: "center" }}>
           <Typography color="text.secondary">{category ? "Nothing here in this category." : tab.empty}</Typography>
         </Paper>
       )}

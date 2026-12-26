@@ -32,7 +32,7 @@ const PRINT = `@media print {
 }`;
 
 const SiteRow = ({ site, categories, running, onVisit }) => (
-  <Paper component="li" variant="outlined" sx={{ p: 2, borderRadius: 3 }} aria-label={`Place ${site.number}`}>
+  <Paper component="li" variant="outlined" sx={{ p: 2, borderRadius: "14px" }} aria-label={`Place ${site.number}`}>
     <Stack direction="row" spacing={2} justifyContent="space-between">
       <Box sx={{ minWidth: 0 }}>
         <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1, mb: 0.5 }}>
@@ -71,7 +71,7 @@ const Log = ({ trial, running, onDay, onFault, onFix }) => {
   const limits = { min: trial.starts_on, max: localDate() };
   return (
     <Stack spacing={2}>
-      <Paper variant="outlined" component="section" aria-label="Daily log" sx={{ p: 2, borderRadius: 3 }}>
+      <Paper variant="outlined" component="section" aria-label="Daily log" sx={{ p: 2, borderRadius: "14px" }}>
         <Typography variant="h6">Daily log</Typography>
         <Typography variant="body2" color="text.secondary">A day with a visit is entered by itself.</Typography>
         {running && (
@@ -85,7 +85,7 @@ const Log = ({ trial, running, onDay, onFault, onFix }) => {
         {trial.days.map((entry) => <Typography variant="body2" key={entry.day}>{formatDay(entry.day)}: {entry.used ? "used" : "not used"}{entry.note ? `. ${entry.note}` : ""}</Typography>)}
         {!trial.days.length && <Typography variant="body2">No day yet.</Typography>}
       </Paper>
-      <Paper variant="outlined" component="section" aria-label="Faults" sx={{ p: 2, borderRadius: 3 }}>
+      <Paper variant="outlined" component="section" aria-label="Faults" sx={{ p: 2, borderRadius: "14px" }}>
         <Typography variant="h6">Faults</Typography>
         <Typography variant="body2" color="text.secondary">Write down everything that did not work, also small things. A trial that hides faults proves nothing.</Typography>
         {running && (
@@ -122,7 +122,7 @@ const Report = ({ trial, categories }) => {
   const { outcome } = trial;
   const { ranked, random, more_per_100: more, by_chance: chance } = outcome.lists;
   return (
-    <Paper id="trial-report" variant="outlined" sx={{ p: { xs: 2, md: 4 }, borderRadius: 3 }}>
+    <Paper id="trial-report" variant="outlined" sx={{ p: { xs: 2, md: 4 }, borderRadius: "14px" }}>
       <style>{PRINT}</style>
       <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2}>
         <Box>
@@ -292,7 +292,7 @@ const TrialDetails = () => {
             </Stack>
           </Stack>
           {running && (
-            <Paper variant="outlined" sx={{ p: 2, borderRadius: 3, my: 2 }}>
+            <Paper variant="outlined" sx={{ p: 2, borderRadius: "14px", my: 2 }}>
               <Typography sx={{ fontWeight: 600 }}>{isSecond ? `${done} of ${trial.sites.length} of your places visited` : `${trial.progress.visited} of ${trial.progress.sites} places visited`}</Typography>
               <LinearProgress variant="determinate" value={isSecond ? (100 * done) / Math.max(1, trial.sites.length) : (100 * trial.progress.visited) / trial.progress.sites} sx={{ my: 1, height: 8, borderRadius: 4 }} aria-label="Places visited" />
               <Typography variant="body2" color="text.secondary">

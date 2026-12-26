@@ -122,7 +122,7 @@ const Activity = () => {
       </Stack>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-      <Paper variant="outlined" sx={{ borderRadius: 3 }}>
+      <Paper variant="outlined" sx={{ borderRadius: "14px" }}>
         <TableContainer>
           <Table aria-label="Activity" sx={{ minWidth: 820 }}>
             <TableHead>
