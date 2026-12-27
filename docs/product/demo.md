@@ -28,12 +28,12 @@ Afterwards, `--remove` takes the sample reports out again. Real reports and acco
 | | Show | What to point out |
 |---|---|---|
 | 1 | **App → Report** | Photo, kind of problem, a title. The place comes from the phone. Under a minute, and the resident gets a number such as `CF-1A2B3C4D` |
-| 2 | **Portal → Issues**, type that number | The report is there already, with its photo, its place and how far from it the photo was taken |
-| 3 | On the issue: **Assign to me**, a due date, then **In Progress** with a note | The resident sees the note and gets a notification. The due date stays inside the team |
+| 2 | **Portal**, type that number in the search at the top | The report is there already, with its photo, its place and how far from it the photo was taken |
+| 3 | On the issue: **Assign to me**, a due date, then **In progress** with a message | The resident sees the note and gets a notification. The due date stays inside the team |
 | 4 | **App → the report** | The new step in *Progress*, with the date |
-| 5 | **Portal: Resolved**, with a photo | No repair is closed without showing it. The resident sees before and after, and is asked "Is it really fixed?" |
+| 5 | **Portal: Resolved**, add a photo, **Mark as resolved** | No repair is closed without showing it. The resident sees before and after, and is asked "Is it really fixed?" |
 | 6 | **Repair checks** | What usually stays unseen: every repair is visited again after 30 and 90 days. Open one that failed: the contractor is still liable, and the letter is ready |
-| 7 | **Overview** | Open, overdue, how long repairs take, which kinds come in most |
+| 7 | **Overview** | What to handle first and why, what is overdue, how long repairs take, which kinds come in most |
 | 8 | **Map** | Where the problems lie together |
 
 ## The city's own complaints

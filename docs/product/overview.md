@@ -38,7 +38,7 @@ What makes reports trustworthy: the server checks every photo's embedded date (t
 | Home | All issues, loaded page by page; search; filter by status (with counts) and category; sort by newest, oldest or most supported |
 | Report | Camera or gallery photo; title, description, category; current location (with map when a Maps key is configured); unresolved reports close by are shown first ("Is it one of these?"); clear messages when evidence is rejected; sending again after a lost connection never makes a second report |
 | My Reports | The citizen's own reports with a "Your report" badge |
-| Issue detail | Photos (original and resolution), status, address, timeline of status changes and staff notes; **I see this too** with the number of supporters; after a repair, **Is it really fixed?** |
+| Issue detail | Photos: before, and after the repair, status, address, timeline of status changes and staff notes; **I see this too** with the number of supporters; after a repair, **Is it really fixed?** |
 | Notifications | A bell with the number of unread; what changed on reports the person sent or supports. Shown in the app, not pushed to the phone |
 | Profile | Account details; change or set a password; sign out; sign out everywhere; download my data; delete my account |
 
@@ -47,13 +47,13 @@ What makes reports trustworthy: the server checks every photo's embedded date (t
 | Page | Features |
 |---|---|
 | Sign in | Email + password; Google (existing staff only); forgot password |
-| Overview | Counts by status, needs review, overdue, assigned to me and unassigned (each links to the filtered list); reported-vs-resolved trend for 7/30/90 days; status chart; categories; open work by priority; whether repairs held, and whose; workload per person |
+| Overview | What needs attention: overdue, unassigned, needs review, repair checks due and assigned to me (each links to the filtered list); the five most urgent issues with the reasons; all issues by status; reported-vs-resolved trend for 7/30/90 days; categories; open work by priority; whether repairs held, and whose; workload per person |
 | Issues | Table with status, category, priority, assignee, due date, reporter; filters for status, category, assignee (me / unassigned / person), priority, overdue and needs review; search; sorting; filters and search are kept in the address, so a view can be shared; CSV export; overdue rows highlighted |
 | Repair checks | Visits that are due, upcoming and done, with the reason, earlier reports at the spot and who is responsible; record a visit from a phone with camera and position |
 | City records | Closed complaints worth a look, with the reason and the words that decided; a draft in English and Kannada to approve or reject; visits; passing on to another agency; wards to inspect first; contractors; files; rules, rain, prediction and backup tests |
 | Ward trials | Two sealed lists, visits, a second engineer, a daily log, and a report to sign |
 | Map | All issues on OpenStreetMap, coloured by status (urgent ringed in red), filtered by status and category; each dot opens its issue |
-| Issue detail | Photo, location map, reporter, timeline; evidence (what the photo proved, why it needs review, possible duplicates) with "Mark as reviewed"; assign (or "Assign to me"), priority and due date (internal); change status and category; add a note for the citizen; upload a resolution photo; the repair's visits, earlier repairs at the spot, the responsible party and a draft notice or work order; delete (admin) |
+| Issue detail | Progress: next state, message to the resident, category and photo of the repair in one save; photo, location map, reporter, timeline; evidence (what the photo proved, why it needs review, possible duplicates) with "Mark as reviewed"; assign (or "Assign to me"), priority and due date (internal); the repair's visits, earlier repairs at the spot, the responsible party and a draft notice or work order; delete (admin) |
 | Everywhere | Light and dark mode (remembered per browser); works on tablets and phones; a bell with issues newly assigned to you |
 | Staff (admin) | List staff and admins; add with a one-time password; change role; reset password |
 | Activity (admin) | Who changed roles, priorities, assignees and due dates, reviewed evidence, deleted issues or exported the list |

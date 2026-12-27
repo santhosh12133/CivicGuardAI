@@ -29,7 +29,11 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 
 ### Changed
 
-- **Portal:** the issue page starts with the title and shows before and after side by side. The issue list shows photos and addresses, and on a phone it is a list of cards. The overview has fewer, clearer figures and one bar per week for longer periods. **Delete** moved from the list to the bottom of the issue page. **Change password** is in the account menu.
+- **Portal, issue page:** a *Progress* card is the first thing next to the photo: choose the next state, write to the resident and add the photo of the repair, and save it all at once (before: two saves). Before and after stand side by side. **Delete** moved here from the list.
+- **Portal, overview:** what needs attention comes first, then *Handle these first*: the five most urgent issues and why. One bar shows all issues by status.
+- **Portal, issues:** photos and addresses in the list, status buttons, a choice of order (also on phones, where the list is made of cards), and *Clear filters*.
+- **Portal, everywhere:** a search in the header that opens a report by its number, a menu in groups, calmer colours that are the same as in the app, and empty pages that say how to begin. *Sign out* and *Change password* are named like in the app.
+- **Android app:** the list shows three to four reports on a screen instead of one. A repaired report opens with the finished work, and *Before* is one touch away. The **Report** button stands out, and its photo step is shorter. Grey text is darker and easier to read in the sun.
 - **Android app:** a place without a known street is shown once, not twice, and the server address is no longer on the sign-in screen of builds made for one server.
 - **API:** a title has up to 255 characters, a description up to 5,000, a name up to 100.
 

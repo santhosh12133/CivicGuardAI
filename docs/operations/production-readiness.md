@@ -54,7 +54,7 @@ Last reviewed: 2026-12.
 | Area | Status | Evidence / next step |
 |---|---|---|
 | CI on every change | ✅ | `ci.yml` |
-| End-to-end tests on every PR | ✅ | `e2e.yml` (44 portal tests, 9 Android flows) |
+| End-to-end tests on every PR | ✅ | `e2e.yml` (46 portal tests, 9 Android flows) |
 | Automated deploy with health gate | ✅ | `deploy-aws.yml` |
 | Signed Android releases | 🟡 | Workflow ready; operator adds the signing secrets |
 | Branch protection on `main` | 🟡 | Operator enables it ([CI/CD](../reference/ci-cd.md#recommended-branch-protection-for-main)) |
