@@ -97,6 +97,8 @@ test('overview cards open the issue list with the matching filter', async ({ pag
 test('overview charts follow the chosen period and show the workload', async ({ page }) => {
   await login(page, seed.admin.email, seed.admin.password);
   await expect(page.getByTestId('trend-chart')).toBeVisible();
+  await expect(page.getByRole('img', { name: /Reported and resolved per week: 3 reported/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Where they are' }).locator('path.leaflet-interactive')).toHaveCount(3);
   await page.getByRole('button', { name: '7 days', exact: true }).click();
   await expect(page.getByRole('img', { name: /Reported and resolved per day: 3 reported/ })).toBeVisible();
   await expect(stat(page, 'Unassigned')).toHaveText('3');
@@ -154,7 +156,8 @@ test('an issue can be assigned with a priority and due date, and filtered by the
   await page.goto('/');
   await expect(stat(page, 'Assigned to me')).toHaveText('1');
   await expect(stat(page, 'Overdue')).toHaveText('1');
-  await expect(page.getByRole('table', { name: 'Workload' })).toContainText('E2E Admin');
+  await expect(page.getByRole('list', { name: 'Workload' })).toContainText('E2E Admin');
+  await expect(page.getByText('1 issue is overdue and 2 have nobody on them.')).toBeVisible();
 });
 
 test('dark mode can be switched on and is remembered', async ({ page }) => {

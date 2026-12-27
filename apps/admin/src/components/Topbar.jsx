@@ -28,6 +28,7 @@ import { useLocation } from 'react-router-dom';
 import { useColorMode } from '../theme/ColorMode';
 import { authAPI } from '../api/api';
 import NotificationBell from './NotificationBell';
+import DemoNotice from './DemoNotice';
 import FindReport from './FindReport';
 import Logo from './Logo';
 
@@ -124,6 +125,7 @@ const Topbar = ({ user, onMenuClick }) => {
         </Box>
         {/* The list of issues has its own, larger search. */}
         <Box sx={{ display: { xs: 'none', sm: 'block' }, flexGrow: 1 }}>{pathname !== '/issues' && <FindReport />}</Box>
+        <DemoNotice label />
         <NotificationBell />
         <Tooltip title={`Switch to ${nextMode} mode`}>
           <IconButton onClick={toggle} aria-label={`Switch to ${nextMode} mode`}>

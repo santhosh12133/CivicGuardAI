@@ -28,6 +28,16 @@ import Logo from "./Logo";
 
 export const DRAWER_WIDTH = 248;
 
+// The dark blue of the sign-in page, in light and in dark mode.
+const MENU = {
+  bgcolor: "#0f1b33",
+  color: "#cbd5e1",
+  "& .MuiListItemIcon-root": { color: "#94a3b8" },
+  "& .MuiListItemButton-root:hover": { bgcolor: "rgba(148, 163, 184, 0.12)" },
+  "& .MuiListItemButton-root.Mui-selected, & .MuiListItemButton-root.Mui-selected:hover": { bgcolor: "#2563eb", color: "#ffffff", "& .MuiListItemIcon-root": { color: "#ffffff" } },
+  "& .MuiListItemButton-root.Mui-focusVisible": { outline: "2px solid #93c5fd", outlineOffset: -2 },
+};
+
 const REFRESH_MS = 5 * 60 * 1000;
 
 /** How many repair checks are due, for the number in the menu. */
@@ -97,14 +107,14 @@ const Sidebar = ({ user, mobileOpen, onMobileClose }) => {
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, px: 1, py: 1.5, mb: 1 }}>
         <Logo />
         <Box>
-          <Typography sx={{ fontWeight: 800, lineHeight: 1.1, letterSpacing: "-0.01em" }}>CivicFix</Typography>
-          <Typography variant="caption" color="text.secondary">Staff portal</Typography>
+          <Typography sx={{ color: "#ffffff", fontWeight: 800, lineHeight: 1.1, letterSpacing: "-0.01em" }}>CivicFix</Typography>
+          <Typography variant="caption" sx={{ color: "#94a3b8" }}>Staff portal</Typography>
         </Box>
       </Box>
       <Box component="nav" aria-label="Main" sx={{ flexGrow: 1, overflowY: "auto" }}>
         {groups.map((group) => (
           <Box key={group.label} role="group" aria-label={group.label} sx={{ mb: 2 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ display: "block", px: 2, pb: 0.75, fontWeight: 600 }}>{group.label}</Typography>
+            <Typography variant="caption" sx={{ display: "block", color: "#94a3b8", px: 2, pb: 0.75, fontWeight: 600 }}>{group.label}</Typography>
             <List sx={{ py: 0 }}>
             {group.items.map((item) => (
               <ListItem key={item.text} disablePadding sx={{ mb: 0.25 }}>
@@ -130,7 +140,7 @@ const Sidebar = ({ user, mobileOpen, onMobileClose }) => {
     </Box>
   );
 
-  const paperSx = { width: DRAWER_WIDTH, boxSizing: "border-box", borderRight: 1, borderColor: "divider", bgcolor: "background.paper" };
+  const paperSx = { width: DRAWER_WIDTH, boxSizing: "border-box", border: 0, ...MENU };
 
   return desktop ? (
     <Drawer variant="permanent" sx={{ width: DRAWER_WIDTH, flexShrink: 0, "& .MuiDrawer-paper": paperSx }}>
