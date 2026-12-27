@@ -47,7 +47,7 @@ What makes reports trustworthy: the server checks every photo's embedded date (t
 | Page | Features |
 |---|---|
 | Sign in | Email + password; Google (existing staff only); forgot password |
-| Overview | What needs attention: overdue, unassigned, needs review, repair checks due and assigned to me (each links to the filtered list); the five most urgent issues with the reasons; all issues by status; reported-vs-resolved trend for 7/30/90 days; categories; open work by priority; whether repairs held, and whose; workload per person |
+| Overview | A sentence and five figures on what needs attention: overdue, unassigned, needs review, repair checks due and assigned to me (each opens the filtered list); the five most urgent issues with the reasons; a map of the unresolved ones; all issues by status, priority and category; workload per person. For the last 7 days, 4 or 12 weeks: reported and resolved, time to resolve, whether repairs held, and whose |
 | Issues | Table with status, category, priority, assignee, due date, reporter; filters for status, category, assignee (me / unassigned / person), priority, overdue and needs review; search; sorting; filters and search are kept in the address, so a view can be shared; CSV export; overdue rows highlighted |
 | Repair checks | Visits that are due, upcoming and done, with the reason, earlier reports at the spot and who is responsible; record a visit from a phone with camera and position |
 | City records | Closed complaints worth a look, with the reason and the words that decided; a draft in English and Kannada to approve or reject; visits; passing on to another agency; wards to inspect first; contractors; files; rules, rain, prediction and backup tests |

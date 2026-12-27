@@ -24,15 +24,15 @@ All notable changes to CivicFix are recorded here. The format follows [Keep a Ch
 - The overview failed with an error on computers in India when PostgreSQL ran on a newer system: browsers call the time zone "Asia/Calcutta", a name such systems no longer know.
 - **Android app:** *Sign out on all devices* did nothing when the app had not been used for 15 minutes.
 - Losing the connection, or a busy server, while a session is renewed no longer signs people out of the app and the portal. A phone that lost the reply can ask again for two minutes ([ADR 0010](docs/architecture/decisions/0010-retry-time-for-refresh-tokens.md)).
-- Several open tabs of the portal no longer end each other's session.
+- Several open tabs of the portal no longer end each other's session, and only one of them renews it.
 - Text that is too long, days that don't exist and other wrong values get a `400` that says so, not a `500`. The same registration sent twice gets a `409`.
 
 ### Changed
 
 - **Portal, issue page:** a *Progress* card is the first thing next to the photo: choose the next state, write to the resident and add the photo of the repair, and save it all at once (before: two saves). Before and after stand side by side. **Delete** moved here from the list.
-- **Portal, overview:** what needs attention comes first, then *Handle these first*: the five most urgent issues and why. One bar shows all issues by status.
+- **Portal, overview:** redesigned. A sentence says how things stand, what needs attention comes first, then *Handle these first* (the five most urgent issues and why) next to a map of the unresolved ones. Workload shows who has how much. Below, *Over time* compares whole weeks, and *Did the repairs hold?* starts with the answer.
 - **Portal, issues:** photos and addresses in the list, status buttons, a choice of order (also on phones, where the list is made of cards), and *Clear filters*.
-- **Portal, everywhere:** a search in the header that opens a report by its number, a menu in groups, calmer colours that are the same as in the app, and empty pages that say how to begin. *Sign out* and *Change password* are named like in the app.
+- **Portal, everywhere:** a search in the header that opens a report by its number, a dark menu in groups like the sign-in page, calmer colours that are the same as in the app, and empty pages that say how to begin. *Sign out* and *Change password* are named like in the app.
 - **Android app:** the list shows three to four reports on a screen instead of one. A repaired report opens with the finished work, and *Before* is one touch away. The **Report** button stands out, and its photo step is shorter. Grey text is darker and easier to read in the sun.
 - **Android app:** a place without a known street is shown once, not twice, and the server address is no longer on the sign-in screen of builds made for one server.
 - **API:** a title has up to 255 characters, a description up to 5,000, a name up to 100.
