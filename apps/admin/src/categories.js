@@ -38,6 +38,8 @@ export const categoryLabel = (categories, id) =>
 
 export const STATUS_COLORS = { Open: "warning", "In Progress": "info", Resolved: "success" };
 export const STATUSES = ["Open", "In Progress", "Resolved"];
+// Written like every other label, and like in the app.
+export const statusLabel = (status) => (status === "In Progress" ? "In progress" : status);
 
 // Triage priority, lowest to highest (matches the API).
 export const PRIORITIES = [

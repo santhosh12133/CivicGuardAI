@@ -5,6 +5,7 @@ import { Box, Button, Chip, Stack, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { STATUS_HEX } from "../theme/theme";
 import { categoryLabel, priorityOf } from "../categories";
+import StatusChip from "./StatusChip";
 
 const INDIA = [22.5, 79];
 
@@ -85,7 +86,7 @@ const IssueMap = ({ issues, categories = [], height = 480, onOpen, interactive =
                 <Stack spacing={0.75} sx={{ minWidth: 200 }}>
                   <Typography variant="subtitle2">{issue.title}</Typography>
                   <Stack direction="row" spacing={0.5} sx={{ flexWrap: "wrap", gap: 0.5 }}>
-                    <Chip size="small" label={issue.status} sx={{ bgcolor: STATUS_HEX[issue.status], color: "#fff" }} />
+                    <StatusChip status={issue.status} />
                     <Chip size="small" variant="outlined" label={categoryLabel(categories, issue.category)} />
                     {issue.priority && issue.priority !== "normal" && (
                       <Chip size="small" color={priority.color} label={priority.label} />

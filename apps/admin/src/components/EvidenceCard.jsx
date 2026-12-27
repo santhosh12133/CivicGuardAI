@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { Box, Button, Card, CardContent, Chip, CircularProgress, Link, Stack, Typography } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
 import { issuesAPI } from "../api/api";
-import { evidenceBadge, REVIEW_REASONS, STATUS_COLORS } from "../categories";
+import { evidenceBadge, REVIEW_REASONS } from "../categories";
+import StatusChip from "./StatusChip";
 
 const formatTime = (value) =>
   new Date(value).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -48,7 +49,7 @@ const EvidenceCard = ({ issue, onSaved, onError }) => {
     <Card component="section" aria-label="Evidence">
       <CardContent>
         <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1.5, gap: 1 }}>
-          <Typography variant="h6">Evidence</Typography>
+          <Typography variant="h6" component="h2">Evidence</Typography>
           <Chip label={badge.label} color={badge.color} size="small" variant={issue.needs_review ? "filled" : "outlined"} />
         </Stack>
 
@@ -92,7 +93,7 @@ const EvidenceCard = ({ issue, onSaved, onError }) => {
                       </Link>
                       <Typography variant="caption" color="text.secondary" component="div">{whyListed(duplicate)}</Typography>
                     </Box>
-                    <Chip label={duplicate.status} color={STATUS_COLORS[duplicate.status] || "default"} size="small" />
+                    <StatusChip status={duplicate.status} />
                   </Stack>
                 ))}
               </Stack>

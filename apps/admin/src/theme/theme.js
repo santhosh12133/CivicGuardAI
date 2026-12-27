@@ -3,6 +3,14 @@ import { alpha, createTheme } from "@mui/material/styles";
 // CivicFix brand: the blue of the app icon, with neutral slate greys.
 const BRAND = "#2563eb";
 
+// Chips: background and text for light mode, text for dark mode. Every pair is readable (over 4.5 to 1).
+const TINTS = {
+  warning: { soft: "#fef3c7", text: "#92400e", dark: "#fcd34d" },
+  info: { soft: "#e0f2fe", text: "#075985", dark: "#7dd3fc" },
+  success: { soft: "#dcfce7", text: "#166534", dark: "#86efac" },
+  error: { soft: "#fee2e2", text: "#991b1b", dark: "#fca5a5" },
+};
+
 export const getTheme = (mode) => {
   const dark = mode === "dark";
   return createTheme({
@@ -54,11 +62,38 @@ export const getTheme = (mode) => {
       },
       MuiButton: {
         defaultProps: { disableElevation: true },
-        styleOverrides: { root: { borderRadius: 8 } },
+        styleOverrides: {
+          root: { borderRadius: 8 },
+          // The brand blue is too dark to read on a dark page.
+          ...(dark && { textPrimary: { color: "#93c5fd" }, outlinedPrimary: { color: "#93c5fd" } }),
+        },
       },
+      MuiLink: { styleOverrides: { root: ({ ownerState }) => (dark && ownerState.color === "primary" ? { color: "#93c5fd" } : {}) } },
+      // Soft colours: a full list of statuses stays calm, and what is urgent stands out.
       MuiChip: {
-        styleOverrides: { root: { fontWeight: 600 } },
+        styleOverrides: {
+          root: ({ ownerState }) => {
+            const tint = TINTS[ownerState.color];
+            const soft = tint && ownerState.variant !== "outlined" && { backgroundColor: dark ? alpha(tint.dark, 0.16) : tint.soft, color: dark ? tint.dark : tint.text, "& .MuiChip-icon": { color: "inherit" } };
+            return { fontWeight: 600, ...soft };
+          },
+          outlined: ({ theme, ownerState }) => ({
+            borderColor: theme.palette.divider,
+            ...(TINTS[ownerState.color] && { color: dark ? TINTS[ownerState.color].dark : TINTS[ownerState.color].text }),
+          }),
+        },
       },
+      MuiToggleButton: {
+        styleOverrides: {
+          root: ({ theme }) => ({
+            textTransform: "none",
+            fontWeight: 600,
+            "&.Mui-selected, &.Mui-selected:hover": { backgroundColor: alpha(theme.palette.primary.main, dark ? 0.24 : 0.1), color: dark ? theme.palette.primary.light : theme.palette.primary.dark },
+          }),
+        },
+      },
+      MuiTab: { styleOverrides: { root: { textTransform: "none", fontWeight: 600, ...(dark && { "&.Mui-selected": { color: "#93c5fd" } }) } } },
+      MuiTableCell: { styleOverrides: { head: { fontWeight: 600 } } },
       MuiTooltip: {
         defaultProps: { arrow: true },
       },

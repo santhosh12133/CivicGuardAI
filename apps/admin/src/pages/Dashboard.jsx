@@ -15,15 +15,23 @@ import {
   Skeleton,
   TablePagination,
   useMediaQuery,
+  InputAdornment,
+  ToggleButton,
+  ToggleButtonGroup,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { DataGrid } from "@mui/x-data-grid";
-import NoPhotoIcon from "@mui/icons-material/HideImageOutlined";
+import CheckIcon from "@mui/icons-material/Check";
+import IssuesIcon from "@mui/icons-material/ListAlt";
+import SearchIcon from "@mui/icons-material/Search";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import DownloadIcon from "@mui/icons-material/FileDownloadOutlined";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
-import { issuesAPI, errorText, thumbUrl } from "../api/api";
-import { useCategories, categoryLabel, STATUS_COLORS, STATUSES, PRIORITIES, priorityOf, formatDay, formatDateTime, currentUser, evidenceBadge, referenceOf } from "../categories";
+import { issuesAPI, errorText } from "../api/api";
+import { useCategories, categoryLabel, statusLabel, STATUSES, PRIORITIES, priorityOf, formatDay, formatDateTime, currentUser, evidenceBadge, referenceOf } from "../categories";
+import IssuePhoto from "../components/IssuePhoto";
+import StatusChip from "../components/StatusChip";
+import EmptyState from "../components/EmptyState";
 
 // Columns the server can sort by, and the name it uses for each direction.
 const SORTS = {
@@ -34,30 +42,31 @@ const SORTS = {
   support_count: { desc: "supported" },
 };
 
-const dueText = (issue) => (issue.due_date ? `Due ${formatDay(issue.due_date)}` : "");
+// The same orders in a menu: a phone has no column headings to press.
+const SORT_CHOICES = [
+  { id: "newest", label: "Newest first", field: "created_at", sort: "desc" },
+  { id: "urgency", label: "Most urgent first", field: "urgency", sort: "desc" },
+  { id: "due", label: "Due soonest first", field: "due_date", sort: "asc" },
+  { id: "supported", label: "Most supported first", field: "support_count", sort: "desc" },
+  { id: "priority", label: "Highest priority first", field: "priority", sort: "desc" },
+  { id: "oldest", label: "Oldest first", field: "created_at", sort: "asc" },
+];
+const sortModelOf = (id) => SORT_CHOICES.filter((choice) => choice.id === id && id !== "newest").map(({ field, sort }) => ({ field, sort }));
 
-const Photo = ({ issue, width, height }) => {
-  const [failed, setFailed] = useState(false);
-  const shape = { width, height, borderRadius: "8px", flexShrink: 0 };
-  return issue.photo_url && !failed ? (
-    <Box component="img" src={thumbUrl(issue.photo_url)} loading="lazy" alt="" onError={() => setFailed(true)} sx={{ ...shape, objectFit: "cover", display: "block" }} />
-  ) : (
-    <Box sx={{ ...shape, bgcolor: "action.hover", color: "text.disabled", display: "flex", alignItems: "center", justifyContent: "center" }}><NoPhotoIcon fontSize="small" /></Box>
-  );
-};
+const dueText = (issue) => (issue.due_date ? `Due ${formatDay(issue.due_date)}` : "");
 
 /** One issue on a phone, where a table has no room. */
 const IssueRow = ({ issue, categories }) => (
   <Paper component="li" variant="outlined" sx={{ borderRadius: "14px", overflow: "hidden" }}>
     <Box component={RouterLink} to={`/issue/${issue.id}`} sx={{ display: "flex", gap: 1.5, p: 1.5, color: "inherit", textDecoration: "none" }}>
-      <Photo issue={issue} width={76} height={76} />
+      <IssuePhoto issue={issue} width={76} height={76} />
       <Box sx={{ minWidth: 0, flexGrow: 1 }}>
         <Typography sx={{ fontWeight: 600, lineHeight: 1.35 }}>{issue.title}</Typography>
         <Typography variant="body2" color="text.secondary" noWrap>{categoryLabel(categories, issue.category)} · {issue.address || referenceOf(issue)}</Typography>
         <Stack direction="row" sx={{ mt: 1, flexWrap: "wrap", gap: 0.75 }}>
-          <Chip size="small" label={issue.status} color={STATUS_COLORS[issue.status] || "default"} />
-          {["high", "urgent"].includes(issue.priority) && <Chip size="small" label={priorityOf(issue.priority).label} color={priorityOf(issue.priority).color} variant="outlined" />}
-          {issue.is_overdue && <Chip size="small" label="Overdue" color="error" variant="outlined" />}
+          <StatusChip status={issue.status} />
+          {["high", "urgent"].includes(issue.priority) && <Chip size="small" label={priorityOf(issue.priority).label} color={priorityOf(issue.priority).color} />}
+          {issue.is_overdue && <Chip size="small" label="Overdue" color="error" />}
         </Stack>
         <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75 }}>
           {[issue.assignee?.name || "Unassigned", dueText(issue)].filter(Boolean).join(" · ")}
@@ -65,6 +74,17 @@ const IssueRow = ({ issue, categories }) => (
       </Box>
     </Box>
   </Paper>
+);
+
+const Filter = ({ label, value, onChange, all, options }) => (
+  <TextField select size="small" label={label} value={value} onChange={(e) => onChange(e.target.value)} sx={{ minWidth: 0, "& .MuiInputBase-root": { bgcolor: "background.paper" } }}>
+    <MenuItem value="">{all}</MenuItem>
+    {options.map((option) => <MenuItem key={option.id} value={option.id}>{option.label}</MenuItem>)}
+  </TextField>
+);
+
+const FilterChip = ({ label, on, onChange }) => (
+  <Chip clickable label={label} color={on ? "primary" : "default"} variant={on ? "filled" : "outlined"} icon={on ? <CheckIcon /> : undefined} aria-pressed={on} onClick={() => onChange(!on)} sx={{ bgcolor: on ? undefined : "background.paper" }} />
 );
 
 const Dashboard = () => {
@@ -90,7 +110,7 @@ const Dashboard = () => {
   const [assignees, setAssignees] = useState([]);
   const [search, setSearch] = useState(query);
   const [paging, setPaging] = useState({ page: 0, pageSize: 10 });
-  const [sortModel, setSortModel] = useState([]);
+  const [sortModel, setSortModel] = useState(() => sortModelOf(searchParams.get("sort")));
 
   const setFilter = useCallback((key, value) => {
     setSearchParams((current) => {
@@ -165,6 +185,17 @@ const Dashboard = () => {
     }
   };
 
+  const filtered = Object.keys(filters).length > 0;
+  const clearFilters = () => {
+    setSearch("");
+    setSearchParams({}, { replace: true });
+    setPaging((current) => ({ ...current, page: 0 }));
+  };
+  const changeSort = (model) => {
+    setSortModel(model);
+    setPaging((current) => ({ ...current, page: 0 }));
+  };
+
   const columns = [
     {
       field: "thumb",
@@ -173,7 +204,7 @@ const Dashboard = () => {
       sortable: false,
       filterable: false,
       disableColumnMenu: true,
-      renderCell: (params) => <Box sx={{ display: "flex", alignItems: "center", height: "100%" }}><Photo issue={params.row} width={60} height={44} /></Box>,
+      renderCell: (params) => <Box sx={{ display: "flex", alignItems: "center", height: "100%" }}><IssuePhoto issue={params.row} width={60} height={44} /></Box>,
     },
     {
       field: "title",
@@ -200,9 +231,9 @@ const Dashboard = () => {
     {
       field: "status",
       headerName: "Status",
-      width: 120,
+      width: 130,
       sortable: false,
-      renderCell: (params) => <Chip label={params.value} color={STATUS_COLORS[params.value] || "default"} size="small" />,
+      renderCell: (params) => <StatusChip status={params.value} />,
     },
     {
       field: "priority",
@@ -211,7 +242,8 @@ const Dashboard = () => {
       sortingOrder: ["desc", null],
       renderCell: (params) => {
         const priority = priorityOf(params.value);
-        return <Chip label={priority.label} color={priority.color} size="small" variant={params.value === "urgent" ? "filled" : "outlined"} />;
+        // Only what is out of the ordinary gets a colour.
+        return ["high", "urgent"].includes(params.value) ? <Chip label={priority.label} color={priority.color} size="small" /> : <Typography variant="body2" color="text.secondary" sx={{ lineHeight: "inherit" }}>{priority.label}</Typography>;
       },
     },
     {
@@ -243,7 +275,7 @@ const Dashboard = () => {
             {formatDay(params.row.due_date)}
           </Typography>
         ) : params.row.is_overdue ? (
-          <Chip label="Overdue" color="error" size="small" variant="outlined" />
+          <Chip label="Overdue" color="error" size="small" />
         ) : "—",
     },
     {
@@ -302,101 +334,54 @@ const Dashboard = () => {
         </Stack>
       </Stack>
 
-      <Box role="search" sx={{ display: "grid", gap: 1.25, mb: 2, gridTemplateColumns: { xs: "1fr 1fr", md: "minmax(240px, 2fr) repeat(4, minmax(130px, 1fr))" } }}>
-          <TextField
-            size="small"
-            placeholder="Search by title, place, person or number"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            inputProps={{ "aria-label": "Search issues", maxLength: 100 }}
-            sx={{ gridColumn: { xs: "1 / -1", md: "auto" } }}
-          />
-          <TextField
-            select
-            size="small"
-            label="Status"
-            value={statusFilter}
-            onChange={(e) => setFilter("status", e.target.value)}
-            sx={{ minWidth: 0 }}
-          >
-            <MenuItem value="">All statuses</MenuItem>
-            <MenuItem value="unresolved">Unresolved</MenuItem>
-            {STATUSES.map((status) => (
-              <MenuItem key={status} value={status}>{status}</MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            select
-            size="small"
-            label="Category"
-            value={categoryFilter}
-            onChange={(e) => setFilter("category", e.target.value)}
-            sx={{ minWidth: 0 }}
-          >
-            <MenuItem value="">All categories</MenuItem>
-            {categories.map((category) => (
-              <MenuItem key={category.id} value={category.id}>{category.label}</MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            select
-            size="small"
-            label="Assigned to"
-            value={assignedFilter}
-            onChange={(e) => setFilter("assigned", e.target.value)}
-            sx={{ minWidth: 0 }}
-          >
-            <MenuItem value="">Anyone</MenuItem>
-            <MenuItem value="me">Me</MenuItem>
-            <MenuItem value="none">Unassigned</MenuItem>
-            {assignees.filter((a) => a.id !== myId).map((a) => (
-              <MenuItem key={a.id} value={a.id}>{a.name}</MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            select
-            size="small"
-            label="Priority"
-            value={priorityFilter}
-            onChange={(e) => setFilter("priority", e.target.value)}
-            sx={{ minWidth: 0 }}
-          >
-            <MenuItem value="">Any priority</MenuItem>
-            {PRIORITIES.map((p) => <MenuItem key={p.id} value={p.id}>{p.label}</MenuItem>)}
-          </TextField>
-        <Stack direction="row" sx={{ gridColumn: "1 / -1", gap: 1, flexWrap: "wrap" }}>
-          <Button
-            variant={overdueOnly ? "contained" : "outlined"}
-            color={overdueOnly ? "error" : "primary"}
-            aria-pressed={overdueOnly}
-            onClick={() => setFilter("overdue", overdueOnly ? "" : "1")}
-          >
-            {overdueOnly ? "Overdue only" : "Show overdue"}
-          </Button>
-          <Button
-            variant={reviewOnly ? "contained" : "outlined"}
-            color={reviewOnly ? "error" : "primary"}
-            aria-pressed={reviewOnly}
-            onClick={() => setFilter("review", reviewOnly ? "" : "1")}
-          >
-            {reviewOnly ? "Needs review only" : "Show needs review"}
-          </Button>
-        </Stack>
+      {/* On a narrow screen the row scrolls sideways instead of breaking up. */}
+      <Box sx={{ overflowX: "auto", mb: 1.5, mx: { xs: -2, sm: 0 }, px: { xs: 2, sm: 0 }, scrollbarWidth: "none" }}>
+        <ToggleButtonGroup size="small" exclusive value={statusFilter} onChange={(_, value) => value !== null && setFilter("status", value)} aria-label="Status" sx={{ bgcolor: "background.paper" }}>
+          {[["", "All"], ["unresolved", "Unresolved"], ...STATUSES.map((status) => [status, statusLabel(status)])].map(([value, label]) => (
+            <ToggleButton key={label} value={value} sx={{ px: 1.75, whiteSpace: "nowrap" }}>{label}</ToggleButton>
+          ))}
+        </ToggleButtonGroup>
       </Box>
 
+      <Box role="search" sx={{ display: "grid", gap: 1.25, mb: 1.5, gridTemplateColumns: { xs: "1fr 1fr", md: "minmax(240px, 2fr) repeat(4, minmax(130px, 1fr))" } }}>
+        <TextField
+          size="small"
+          placeholder="Search by title, place, person or number"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          slotProps={{ htmlInput: { "aria-label": "Search issues", maxLength: 100 }, input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }}
+          sx={{ gridColumn: { xs: "1 / -1", md: "auto" }, "& .MuiInputBase-root": { bgcolor: "background.paper" } }}
+        />
+        <Filter label="Category" value={categoryFilter} onChange={(value) => setFilter("category", value)} all="All categories" options={categories} />
+        <Filter label="Assigned to" value={assignedFilter} onChange={(value) => setFilter("assigned", value)} all="Anyone"
+          options={[{ id: "me", label: "Me" }, { id: "none", label: "Unassigned" }, ...assignees.filter((a) => a.id !== myId).map((a) => ({ id: a.id, label: a.name }))]} />
+        <Filter label="Priority" value={priorityFilter} onChange={(value) => setFilter("priority", value)} all="Any priority" options={PRIORITIES} />
+        <TextField select size="small" label="Order" value={SORT_CHOICES.find((choice) => choice.field === sortModel[0]?.field && choice.sort === sortModel[0]?.sort)?.id || "newest"}
+          onChange={(e) => changeSort(sortModelOf(e.target.value))} sx={{ minWidth: 0, "& .MuiInputBase-root": { bgcolor: "background.paper" } }}>
+          {SORT_CHOICES.map((choice) => <MenuItem key={choice.id} value={choice.id}>{choice.label}</MenuItem>)}
+        </TextField>
+      </Box>
+      <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap", alignItems: "center", mb: 2 }}>
+        <FilterChip label="Overdue" on={overdueOnly} onChange={(on) => setFilter("overdue", on ? "1" : "")} />
+        <FilterChip label="Needs review" on={reviewOnly} onChange={(on) => setFilter("review", on ? "1" : "")} />
+        {filtered && <Button size="small" onClick={clearFilters}>Clear filters</Button>}
+      </Stack>
       {error && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {error}
         </Alert>
       )}
 
-      {phone ? (
+      {!loading && !error && !total ? (
+        <EmptyState icon={IssuesIcon} title={filtered ? "No issues match these filters" : "No reports yet"} action={filtered && <Button variant="outlined" onClick={clearFilters}>Show all issues</Button>}>
+          {filtered ? "Try fewer filters, or another word." : "What residents report in the CivicFix app appears here."}
+        </EmptyState>
+      ) : phone ? (
         <>
           <Stack component="ul" spacing={1.25} aria-label="Issues" sx={{ listStyle: "none", m: 0, p: 0 }}>
             {loading && !issues.length && [0, 1, 2].map((key) => <Skeleton key={key} component="li" variant="rounded" height={124} sx={{ borderRadius: "14px" }} />)}
             {issues.map((issue) => <IssueRow key={issue.id} issue={issue} categories={categories} />)}
           </Stack>
-          {!loading && !issues.length && <Typography color="text.secondary" sx={{ py: 4, textAlign: "center" }}>No issues match these filters</Typography>}
           {total > 0 && (
             <TablePagination component="div" count={total} page={paging.page} rowsPerPage={paging.pageSize} rowsPerPageOptions={[]}
               onPageChange={(_, page) => setPaging((current) => ({ ...current, page }))} />
@@ -404,7 +389,7 @@ const Dashboard = () => {
         </>
       ) : (
         <Paper variant="outlined" sx={{ overflow: "hidden", borderRadius: "14px" }}>
-          <Box sx={{ height: 640, width: "100%" }}>
+          <Box sx={{ display: "flex", flexDirection: "column", minHeight: 420, width: "100%" }}>
             <DataGrid
               rows={issues}
               columns={columns}
@@ -415,10 +400,7 @@ const Dashboard = () => {
               onPaginationModelChange={setPaging}
               sortingMode="server"
               sortModel={sortModel}
-              onSortModelChange={(model) => {
-                setSortModel(model);
-                setPaging((current) => ({ ...current, page: 0 }));
-              }}
+              onSortModelChange={changeSort}
               filterMode="server"
               disableColumnFilter
               getRowId={(row) => row.id}

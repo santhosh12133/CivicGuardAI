@@ -8,6 +8,8 @@ import {
   LinearProgress,
   Stack,
   Button,
+  ButtonBase,
+  Skeleton,
   ToggleButton,
   ToggleButtonGroup,
   Table,
@@ -17,13 +19,20 @@ import {
   TableRow,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import { PieChart } from "@mui/x-charts/PieChart";
+import NextIcon from "@mui/icons-material/ChevronRight";
+import OverdueIcon from "@mui/icons-material/EventBusyOutlined";
+import UnassignedIcon from "@mui/icons-material/PersonOffOutlined";
+import ReviewIcon from "@mui/icons-material/ImageSearchOutlined";
+import ChecksIcon from "@mui/icons-material/FactCheckOutlined";
+import MineIcon from "@mui/icons-material/AssignmentIndOutlined";
 import { BarChart } from "@mui/x-charts/BarChart";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { issuesAPI } from "../api/api";
-import { useCategories, localDate, formatDay, PRIORITIES, STATUSES } from "../categories";
+import { useCategories, categoryLabel, localDate, formatDay, statusLabel, PRIORITIES, STATUSES } from "../categories";
 import { STATUS_HEX, PRIORITY_HEX } from "../theme/theme";
 import { responsibleText } from "../repairs";
+import IssuePhoto from "../components/IssuePhoto";
+import StatusChip from "../components/StatusChip";
 
 const PERIODS = [
   { days: 7, label: "7 days" },
@@ -38,38 +47,23 @@ const formatHours = (hours) => {
   return `${(hours / 24).toFixed(1)} days`;
 };
 
-const StatCard = ({ label, value, hint, color, onClick }) => (
-  <Paper
-    variant="outlined"
+const StatCard = ({ label, value, hint, icon, alarming, onClick }) => (
+  <ButtonBase
     onClick={onClick}
-    role={onClick ? "button" : undefined}
-    tabIndex={onClick ? 0 : undefined}
-    onKeyDown={onClick ? (e) => (e.key === "Enter" || e.key === " ") && onClick() : undefined}
     aria-label={`${label}: ${value}`}
     sx={{
-      p: 2,
-      borderRadius: "14px",
-      cursor: onClick ? "pointer" : "default",
+      display: "flex", flexDirection: "column", alignItems: "flex-start", justifyContent: "flex-start", textAlign: "left", p: 2, borderRadius: "14px", border: 1, borderColor: "divider", bgcolor: "background.paper",
       transition: "border-color .15s",
-      "&:hover, &:focus-visible": onClick ? { borderColor: "primary.main" } : {},
+      "&:hover, &.Mui-focusVisible": { borderColor: "primary.main" },
     }}
   >
-    <Stack direction="row" alignItems="center" spacing={1}>
-      {color && <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: color, flexShrink: 0 }} />}
-      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>{label}</Typography>
+    <Stack direction="row" alignItems="center" spacing={1} sx={{ color: alarming && value > 0 ? "error.main" : "text.secondary", "& svg": { fontSize: 20 } }}>
+      {icon}
+      <Typography variant="body2" sx={{ fontWeight: 600 }}>{label}</Typography>
     </Stack>
-    <Typography variant="h4" sx={{ fontWeight: 700, mt: 0.5, fontVariantNumeric: "tabular-nums" }} data-testid={`stat-${label}`}>
-      {value}
-    </Typography>
-    {hint && <Typography variant="caption" color="text.secondary" component="p" sx={{ lineHeight: 1.4, mt: 0.25 }}>{hint}</Typography>}
-  </Paper>
-);
-
-const CardRow = ({ title, columns, children }) => (
-  <Box component="section" aria-label={title} sx={{ mb: 3 }}>
-    <Typography variant="subtitle2" component="h2" color="text.secondary" sx={{ mb: 1 }}>{title}</Typography>
-    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(3, 1fr)", lg: `repeat(${columns}, 1fr)` }, gap: { xs: 1.5, md: 2 } }}>{children}</Box>
-  </Box>
+    <Typography variant="h4" component="p" sx={{ mt: 0.75, fontVariantNumeric: "tabular-nums" }} data-testid={`stat-${label}`}>{value}</Typography>
+    <Typography variant="caption" color="text.secondary" component="p" sx={{ lineHeight: 1.4, mt: 0.25 }}>{hint}</Typography>
+  </ButtonBase>
 );
 
 /** Days, or weeks when there are too many days to tell apart. */
@@ -96,6 +90,63 @@ const Panel = ({ title, subtitle, action, children, sx }) => (
     {children}
   </Paper>
 );
+
+/** How all issues are spread over the three states; each row opens its list. */
+const StatusPanel = ({ stats, onOpen }) => {
+  const rows = STATUSES.map((status) => ({ status, count: stats.byStatus[status] || 0 }));
+  return (
+    <Panel title="All issues" action={<Typography variant="h5" component="p" data-testid="stat-Total issues">{stats.total}</Typography>}>
+      <Box role="img" aria-label={rows.map((row) => `${statusLabel(row.status)} ${row.count}`).join(", ")} sx={{ display: "flex", gap: "2px", height: 14, borderRadius: "7px", overflow: "hidden", bgcolor: "action.hover", mb: 1.5 }}>
+        {rows.filter((row) => row.count > 0).map((row) => <Box key={row.status} sx={{ flexGrow: row.count, flexBasis: 0, minWidth: 4, bgcolor: STATUS_HEX[row.status] }} />)}
+      </Box>
+      {rows.map(({ status, count }) => (
+        <ButtonBase key={status} onClick={() => onOpen(status)} aria-label={`${statusLabel(status)}: ${count}`}
+          sx={{ display: "flex", width: "100%", gap: 1.25, px: 1, py: 1.25, mx: -1, boxSizing: "content-box", borderRadius: "8px", "&:hover, &.Mui-focusVisible": { bgcolor: "action.hover" } }}>
+          <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: STATUS_HEX[status] }} />
+          <Typography sx={{ flexGrow: 1, textAlign: "left" }}>{statusLabel(status)}</Typography>
+          <Typography variant="body2" color="text.secondary">{stats.total ? `${Math.round((count / stats.total) * 100)}%` : ""}</Typography>
+          <Typography sx={{ fontWeight: 700, minWidth: 36, textAlign: "right", fontVariantNumeric: "tabular-nums" }} data-testid={`stat-${status}`}>{count}</Typography>
+          <NextIcon fontSize="small" sx={{ color: "text.disabled" }} />
+        </ButtonBase>
+      ))}
+    </Panel>
+  );
+};
+
+/** The unresolved issues that should not wait, and why. */
+const FirstPanel = ({ onAll }) => {
+  const categories = useCategories();
+  const [issues, setIssues] = useState(null);
+  useEffect(() => {
+    issuesAPI.list({ unresolved: "true", sort: "urgency", limit: 5 }).then((result) => setIssues(result.issues)).catch(() => setIssues([]));
+  }, []);
+  return (
+    <Panel title="Handle these first" subtitle="Most urgent of the unresolved issues" action={issues?.length > 0 && <Button onClick={onAll} sx={{ flexShrink: 0 }}>See all</Button>}>
+      {!issues && [0, 1, 2].map((key) => <Skeleton key={key} variant="rounded" height={56} sx={{ mb: 1 }} />)}
+      {issues?.length === 0 && <Typography variant="body2" color="text.secondary">Nothing is waiting. Every issue is resolved.</Typography>}
+      <Box component="ol" aria-label="Handle these first" sx={{ listStyle: "none", m: 0, p: 0 }}>
+        {issues?.map((issue) => (
+          <Box component="li" key={issue.id} sx={{ "& + li": { borderTop: 1, borderColor: "divider" } }}>
+            <Box component={RouterLink} to={`/issue/${issue.id}`}
+              sx={{ display: "flex", alignItems: "center", gap: 1.5, px: 1, mx: -1, py: 1.25, borderRadius: "8px", color: "inherit", textDecoration: "none", "&:hover, &:focus-visible": { bgcolor: "action.hover" } }}>
+              <IssuePhoto issue={issue} width={56} height={44} />
+              <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+                <Typography sx={{ fontWeight: 600 }} noWrap>{issue.title}</Typography>
+                <Typography variant="body2" color="text.secondary" noWrap>
+                  {issue.urgency_reasons?.length ? issue.urgency_reasons.slice(0, 2).map((reason) => reason.text).join(" · ") : categoryLabel(categories, issue.category)}
+                </Typography>
+              </Box>
+              <Stack sx={{ display: { xs: "none", sm: "flex" }, alignItems: "flex-end", gap: 0.5, flexShrink: 0 }}>
+                <StatusChip status={issue.status} />
+                <Typography variant="caption" color="text.secondary">{issue.assignee?.name || "Unassigned"}</Typography>
+              </Stack>
+            </Box>
+          </Box>
+        ))}
+      </Box>
+    </Panel>
+  );
+};
 
 // Counts, not a score: a few visits say little about a contractor.
 const heldText = ({ holding, failed }) => (holding + failed ? `${holding} of ${holding + failed} held` : "No visits yet");
@@ -186,12 +237,6 @@ const Overview = () => {
   );
   const { range, assignment } = stats;
   const trend = columnsFor(range.daily);
-  const statusData = STATUSES.map((status) => ({
-    id: status,
-    value: stats.byStatus[status] || 0,
-    label: status,
-    color: STATUS_HEX[status],
-  }));
   const priorityCounts = PRIORITIES.map((p) => stats.unresolvedByPriority?.[p.id] || 0);
 
   return (
@@ -220,23 +265,40 @@ const Overview = () => {
       </Stack>
       {loading && <LinearProgress sx={{ mb: 2, borderRadius: 1 }} />}
 
-      <CardRow title="All issues" columns={4}>
-        <StatCard label="Total issues" value={stats.total} onClick={() => goToIssues()} />
-        <StatCard label="Open" value={stats.byStatus.Open} color={STATUS_HEX.Open} onClick={() => goToIssues({ status: "Open" })} />
-        <StatCard label="In Progress" value={stats.byStatus["In Progress"]} color={STATUS_HEX["In Progress"]} onClick={() => goToIssues({ status: "In Progress" })} />
-        <StatCard label="Resolved" value={stats.byStatus.Resolved} color={STATUS_HEX.Resolved} onClick={() => goToIssues({ status: "Resolved" })} />
-      </CardRow>
-      <CardRow title="Needs attention" columns={stats.repairs ? 5 : 4}>
-        <StatCard label="Overdue" value={stats.overdue} hint="Past the due date, or open for over 7 days" onClick={() => goToIssues({ overdue: "1" })} />
-        <StatCard label="Unassigned" value={assignment.unassigned} hint="Nobody is handling it yet" onClick={() => goToIssues({ assigned: "none", status: "unresolved" })} />
-        <StatCard label="Needs review" value={stats.needsReview} hint="Photo or place not confirmed" onClick={() => goToIssues({ review: "1", status: "unresolved" })} />
-        {stats.repairs && <StatCard label="Repair checks due" value={stats.repairs.due} hint="Repairs to look at again" onClick={() => navigate("/checks")} />}
-        <StatCard label="Assigned to me" value={assignment.mine} hint="Your open work" onClick={() => goToIssues({ assigned: "me", status: "unresolved" })} />
-      </CardRow>
+      <Box component="section" aria-label="Needs attention" sx={{ mb: 2, display: "grid", gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(3, 1fr)", lg: `repeat(${stats.repairs ? 5 : 4}, 1fr)` }, gap: { xs: 1.5, md: 2 }, "& > :last-child:nth-of-type(odd)": { gridColumn: { xs: "1 / -1", sm: "auto" } } }}>
+        <StatCard label="Overdue" value={stats.overdue} icon={<OverdueIcon />} alarming hint="Past the due date, or open for over 7 days" onClick={() => goToIssues({ overdue: "1" })} />
+        <StatCard label="Unassigned" value={assignment.unassigned} icon={<UnassignedIcon />} hint="Nobody is handling it yet" onClick={() => goToIssues({ assigned: "none", status: "unresolved" })} />
+        <StatCard label="Needs review" value={stats.needsReview} icon={<ReviewIcon />} hint="Photo or place not confirmed" onClick={() => goToIssues({ review: "1", status: "unresolved" })} />
+        {stats.repairs && <StatCard label="Repair checks due" value={stats.repairs.due} icon={<ChecksIcon />} hint="Repairs to look at again" onClick={() => navigate("/checks")} />}
+        <StatCard label="Assigned to me" value={assignment.mine} icon={<MineIcon />} hint="Your open work" onClick={() => goToIssues({ assigned: "me", status: "unresolved" })} />
+      </Box>
 
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "2fr 1fr" }, gap: 2, mb: 2 }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 2fr) minmax(0, 1fr)" }, gap: 2, mb: 2, alignItems: "start" }}>
+        <FirstPanel onAll={() => goToIssues({ status: "unresolved", sort: "urgency" })} />
+        <Stack spacing={2}>
+        <StatusPanel stats={stats} onOpen={(status) => goToIssues({ status })} />
+        <Panel title="Last 7 days">
+          <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2 }}>
+            <Box>
+              <Typography variant="body2" color="text.secondary">Reported</Typography>
+              <Typography variant="h5" data-testid="stat-reported-7d">{stats.last7Days.reported}</Typography>
+            </Box>
+            <Box>
+              <Typography variant="body2" color="text.secondary">Resolved</Typography>
+              <Typography variant="h5" data-testid="stat-resolved-7d">{stats.last7Days.resolved}</Typography>
+            </Box>
+            <Box sx={{ gridColumn: "1 / -1" }}>
+              <Typography variant="body2" color="text.secondary">Average time to resolve (all time)</Typography>
+              <Typography variant="h5" data-testid="stat-avg-resolution">{formatHours(stats.avgResolutionHours)}</Typography>
+            </Box>
+          </Box>
+        </Panel>
+        </Stack>
+      </Box>
+
+      <Box sx={{ mb: 2 }}>
         <Panel
-          title="Reported vs resolved"
+          title="Reported and resolved"
           subtitle={`Per ${trend.unit}. ${range.reported} reported, ${range.resolved} resolved, ${formatHours(range.avgResolutionHours)} on average to resolve`}
         >
           <Box role="img" aria-label={`Reported and resolved per day: ${range.reported} reported, ${range.resolved} resolved`} data-testid="trend-chart">
@@ -265,44 +327,18 @@ const Overview = () => {
           </Box>
         </Panel>
 
-        <Panel title="Last 7 days">
-          <Stack spacing={2}>
-            <Box>
-              <Typography variant="body2" color="text.secondary">Reported</Typography>
-              <Typography variant="h5" data-testid="stat-reported-7d">{stats.last7Days.reported}</Typography>
-            </Box>
-            <Box>
-              <Typography variant="body2" color="text.secondary">Resolved</Typography>
-              <Typography variant="h5" data-testid="stat-resolved-7d">{stats.last7Days.resolved}</Typography>
-            </Box>
-            <Box>
-              <Typography variant="body2" color="text.secondary">Average time to resolve (all time)</Typography>
-              <Typography variant="h5" data-testid="stat-avg-resolution">{formatHours(stats.avgResolutionHours)}</Typography>
-            </Box>
-          </Stack>
-        </Panel>
       </Box>
 
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr", xl: "1fr 1.3fr 1fr" }, gap: 2, mb: 2 }}>
-        <Panel title="By status" subtitle="All issues">
-          <Box role="img" aria-label={statusData.map((s) => `${s.label} ${s.value}`).join(", ")}>
-            <PieChart
-              height={220}
-              series={[{ data: statusData, innerRadius: 58, outerRadius: 92, paddingAngle: 2, cornerRadius: 4 }]}
-              margin={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            />
-          </Box>
-        </Panel>
-
-        <Panel title="Issues by category" subtitle="All issues · select a row to filter">
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "1fr 1fr" }, gap: 2, mb: 2 }}>
+        <Panel title="Issues by category" subtitle="All issues">
           <Stack spacing={1.25}>
             {sortedCategories.map((category) => {
               const count = stats.byCategory[category.id] || 0;
               return (
-                <Box
+                <ButtonBase
                   key={category.id}
                   onClick={() => goToIssues({ category: category.id })}
-                  sx={{ cursor: "pointer", "&:hover .MuiTypography-root": { color: "primary.main" } }}
+                  sx={{ display: "block", textAlign: "left", borderRadius: "6px", "&:hover .MuiTypography-root, &.Mui-focusVisible .MuiTypography-root": { color: "primary.main" } }}
                   aria-label={`${category.label}: ${count}`}
                 >
                   <Stack direction="row" justifyContent="space-between">
@@ -310,7 +346,7 @@ const Overview = () => {
                     <Typography variant="body2" color="text.secondary">{count}</Typography>
                   </Stack>
                   <LinearProgress variant="determinate" value={(count / maxCategory) * 100} sx={{ height: 6, borderRadius: 3 }} />
-                </Box>
+                </ButtonBase>
               );
             })}
           </Stack>
@@ -331,6 +367,7 @@ const Overview = () => {
               series={[{ data: priorityCounts, label: "Issues" }]}
               hideLegend
               barLabel="value"
+              borderRadius={4}
               margin={{ left: 0, right: 16, top: 8, bottom: 8 }}
             />
           </Box>
@@ -350,7 +387,7 @@ const Overview = () => {
               <TableRow>
                 <TableCell>Assignee</TableCell>
                 <TableCell align="right">Open</TableCell>
-                <TableCell align="right">In Progress</TableCell>
+                <TableCell align="right">In progress</TableCell>
                 <TableCell align="right">Total</TableCell>
               </TableRow>
             </TableHead>

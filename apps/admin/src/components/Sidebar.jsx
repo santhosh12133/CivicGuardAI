@@ -64,18 +64,31 @@ const Sidebar = ({ user, mobileOpen, onMobileClose }) => {
       ? location.pathname === "/"
       : location.pathname.startsWith(path) || (path === "/issues" && location.pathname.startsWith("/issue/"));
 
-  const menuItems = [
-    { text: "Overview", icon: <OverviewIcon />, path: "/" },
-    { text: "Issues", icon: <IssuesIcon />, path: "/issues" },
-    { text: "Map", icon: <MapIcon />, path: "/map" },
-    { text: "Repair checks", icon: <ChecksIcon />, path: "/checks", count: dueChecks },
-    { text: "City records", icon: <CityIcon />, path: "/city" },
-    { text: "Ward trials", icon: <TrialIcon />, path: "/trials" },
+  const groups = [
+    {
+      label: "Reports",
+      items: [
+        { text: "Overview", icon: <OverviewIcon />, path: "/" },
+        { text: "Issues", icon: <IssuesIcon />, path: "/issues" },
+        { text: "Map", icon: <MapIcon />, path: "/map" },
+        { text: "Repair checks", icon: <ChecksIcon />, path: "/checks", count: dueChecks },
+      ],
+    },
+    {
+      label: "From the city",
+      items: [
+        { text: "City records", icon: <CityIcon />, path: "/city" },
+        { text: "Ward trials", icon: <TrialIcon />, path: "/trials" },
+      ],
+    },
     ...(user?.role === "admin"
-      ? [
-          { text: "Staff", icon: <StaffIcon />, path: "/staff" },
-          { text: "Activity", icon: <ActivityIcon />, path: "/activity" },
-        ]
+      ? [{
+          label: "Administration",
+          items: [
+            { text: "Staff", icon: <StaffIcon />, path: "/staff" },
+            { text: "Activity", icon: <ActivityIcon />, path: "/activity" },
+          ],
+        }]
       : []),
   ];
 
@@ -85,25 +98,32 @@ const Sidebar = ({ user, mobileOpen, onMobileClose }) => {
         <Logo />
         <Box>
           <Typography sx={{ fontWeight: 800, lineHeight: 1.1, letterSpacing: "-0.01em" }}>CivicFix</Typography>
-          <Typography variant="caption" color="text.secondary">Admin portal</Typography>
+          <Typography variant="caption" color="text.secondary">Staff portal</Typography>
         </Box>
       </Box>
-      <List component="nav" aria-label="Main" sx={{ flexGrow: 1 }}>
-        {menuItems.map((item) => (
-          <ListItem key={item.text} disablePadding sx={{ mb: 0.5 }}>
-            <ListItemButton selected={isActive(item.path)} onClick={() => navigate(item.path)}>
-              <ListItemIcon sx={{ minWidth: 38 }}>{item.icon}</ListItemIcon>
-              <ListItemText primary={item.text} primaryTypographyProps={{ fontWeight: 600, fontSize: 14 }} />
-              {item.count > 0 && <Badge badgeContent={item.count} color="error" max={99} sx={{ mr: 1.5 }} aria-label={`${item.count} due`} />}
-            </ListItemButton>
-          </ListItem>
+      <Box component="nav" aria-label="Main" sx={{ flexGrow: 1, overflowY: "auto" }}>
+        {groups.map((group) => (
+          <Box key={group.label} role="group" aria-label={group.label} sx={{ mb: 2 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", px: 2, pb: 0.75, fontWeight: 600 }}>{group.label}</Typography>
+            <List sx={{ py: 0 }}>
+            {group.items.map((item) => (
+              <ListItem key={item.text} disablePadding sx={{ mb: 0.25 }}>
+                <ListItemButton selected={isActive(item.path)} aria-current={isActive(item.path) ? "page" : undefined} onClick={() => navigate(item.path)}>
+                  <ListItemIcon sx={{ minWidth: 38 }}>{item.icon}</ListItemIcon>
+                  <ListItemText primary={item.text} primaryTypographyProps={{ fontWeight: 600, fontSize: 14 }} />
+                  {item.count > 0 && <Badge badgeContent={item.count} color="error" max={99} sx={{ mr: 1.5 }} aria-label={`${item.count} due`} />}
+                </ListItemButton>
+              </ListItem>
+            ))}
+            </List>
+          </Box>
         ))}
-      </List>
+      </Box>
       <List>
         <ListItem disablePadding>
           <ListItemButton onClick={handleLogout}>
             <ListItemIcon sx={{ minWidth: 38 }}><LogoutIcon /></ListItemIcon>
-            <ListItemText primary="Logout" primaryTypographyProps={{ fontWeight: 600, fontSize: 14 }} />
+            <ListItemText primary="Sign out" primaryTypographyProps={{ fontWeight: 600, fontSize: 14 }} />
           </ListItemButton>
         </ListItem>
       </List>

@@ -13,7 +13,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { issuesAPI, errorText } from "../api/api";
 import IssueMap from "../components/IssueMap";
-import { useCategories, STATUSES } from "../categories";
+import { useCategories, statusLabel, STATUSES } from "../categories";
 import { STATUS_HEX } from "../theme/theme";
 
 const Legend = () => (
@@ -21,7 +21,7 @@ const Legend = () => (
     {STATUSES.map((status) => (
       <Stack key={status} direction="row" spacing={0.75} alignItems="center">
         <Box sx={{ width: 12, height: 12, borderRadius: "50%", bgcolor: STATUS_HEX[status], border: "2px solid #fff", boxShadow: 1 }} />
-        <Typography variant="caption">{status}</Typography>
+        <Typography variant="caption">{statusLabel(status)}</Typography>
       </Stack>
     ))}
     <Stack direction="row" spacing={0.75} alignItems="center">
@@ -70,13 +70,13 @@ const MapView = () => {
             {issues ? `Showing ${shown.length} of ${total} issues${total > issues.length ? ` (the map has the newest ${issues.length})` : ""}` : "Loading issues…"}
           </Typography>
         </Box>
-        <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap", gap: 1.5 }} alignItems="center">
-          <ToggleButtonGroup size="small" exclusive value={status} onChange={(_, v) => v && setStatus(v)} aria-label="Status">
+        <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1.5, maxWidth: "100%" }} alignItems="center">
+          <ToggleButtonGroup size="small" exclusive value={status} onChange={(_, v) => v && setStatus(v)} aria-label="Status" sx={{ bgcolor: "background.paper", maxWidth: "100%", overflowX: "auto" }}>
             <ToggleButton value="unresolved">Unresolved</ToggleButton>
-            {STATUSES.map((s) => <ToggleButton key={s} value={s}>{s}</ToggleButton>)}
+            {STATUSES.map((s) => <ToggleButton key={s} value={s} sx={{ whiteSpace: "nowrap" }}>{statusLabel(s)}</ToggleButton>)}
             <ToggleButton value="all">All</ToggleButton>
           </ToggleButtonGroup>
-          <TextField select size="small" label="Category" value={category} onChange={(e) => setCategory(e.target.value)} sx={{ minWidth: 170 }}>
+          <TextField select size="small" label="Category" value={category} onChange={(e) => setCategory(e.target.value)} sx={{ minWidth: 170, flexGrow: { xs: 1, md: 0 }, "& .MuiInputBase-root": { bgcolor: "background.paper" } }}>
             <MenuItem value="">All categories</MenuItem>
             {categories.map((c) => <MenuItem key={c.id} value={c.id}>{c.label}</MenuItem>)}
           </TextField>

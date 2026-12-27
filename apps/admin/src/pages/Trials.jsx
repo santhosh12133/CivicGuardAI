@@ -4,6 +4,8 @@ import {
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
+import TrialIcon from "@mui/icons-material/BalanceOutlined";
+import EmptyState from "../components/EmptyState";
 import { cityAPI, errorText, issuesAPI, trialsAPI } from "../api/api";
 import { currentUser, formatDay, localDate, useCategories } from "../categories";
 
@@ -98,7 +100,15 @@ const Trials = () => {
       </Stack>
       {error && <Alert severity="error">{error}</Alert>}
       {!trials && !error && <Skeleton variant="rounded" height={120} />}
-      {trials?.length === 0 && <Typography color="text.secondary">No trial yet. {isAdmin ? "Add the city's file of complaints first, then start one." : "An admin starts them."}</Typography>}
+      {trials?.length === 0 && (
+        <EmptyState icon={TrialIcon} title="No trial yet" steps={[
+          { title: "Draw the places", text: "Some from the top of CivicFix's list, some by chance. They are mixed and sealed." },
+          { title: "Visit them", text: "The engineer isn't told which is which, and records what is there." },
+          { title: "Open the seal", text: "The report says whether the list found more failed repairs than chance." },
+        ]}>
+          {isAdmin ? "A trial shows whether CivicFix points at the right places. It needs the city's file of complaints first (City records)." : "A trial shows whether CivicFix points at the right places. An admin starts it."}
+        </EmptyState>
+      )}
       <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }} aria-label="Trials">
         {trials?.map((trial) => (
           <Paper component="li" key={trial.id} variant="outlined" sx={{ p: 2, borderRadius: "14px" }}>

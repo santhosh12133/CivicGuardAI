@@ -30,7 +30,7 @@ const login = async (page, email, password, { expectSuccess = true } = {}) => {
 };
 
 const logout = async (page) => {
-  await page.getByRole('button', { name: 'Logout', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
 };
 
@@ -50,6 +50,8 @@ const callAs = async (page, who, method, url, data) => {
 };
 
 const stat = (page, label) => page.getByTestId(`stat-${label}`);
+// The row of buttons for a status, in the list of issues and on an issue.
+const setStatus = (page, name) => page.getByRole('group', { name: 'Status' }).getByRole('button', { name, exact: true }).click();
 const rows = (page) => page.locator('.MuiDataGrid-row');
 
 let staffEmail;
@@ -123,7 +125,7 @@ test('the map shows every unresolved issue and opens one', async ({ page }) => {
 test('an issue can be assigned with a priority and due date, and filtered by them', async ({ page }) => {
   await login(page, seed.admin.email, seed.admin.password);
   await page.goto(`/issue/${seed.issues.pothole}`);
-  await expect(page.getByText('Internal: citizens don')).toBeVisible();
+  await expect(page.getByText('Only staff see this.')).toBeVisible();
   await page.getByRole('button', { name: 'Assign to me' }).click();
   await pickOption(page, 'Priority', 'Urgent');
   const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -146,7 +148,7 @@ test('an issue can be assigned with a priority and due date, and filtered by the
   await pickOption(page, 'Assigned to', 'Unassigned');
   await expect(rows(page)).toHaveCount(2);
   await pickOption(page, 'Assigned to', 'Anyone');
-  await page.getByRole('button', { name: 'Show overdue' }).click();
+  await page.getByRole('button', { name: 'Overdue', exact: true }).click();
   await expect(rows(page)).toHaveCount(1);
 
   await page.goto('/');
@@ -180,9 +182,9 @@ test('the issue list shows category and reporter, and filters and searches', asy
   await pickOption(page, 'Category', 'Streetlight');
   await expect(rows(page)).toHaveCount(1);
   await pickOption(page, 'Category', 'All categories');
-  await pickOption(page, 'Status', 'Open');
+  await setStatus(page, 'Open');
   await expect(rows(page)).toHaveCount(2);
-  await pickOption(page, 'Status', 'All statuses');
+  await setStatus(page, 'All');
 
   await page.getByLabel('Search issues').fill('ravi');
   await expect(rows(page)).toHaveCount(1);
@@ -192,8 +194,34 @@ test('the issue list shows category and reporter, and filters and searches', asy
   await expect(rows(page).first()).toContainText('pothole', { ignoreCase: true });
   await page.getByLabel('Search issues').fill('');
 
-  await page.getByRole('button', { name: 'Show needs review' }).click();
+  await page.getByRole('button', { name: 'Needs review', exact: true }).click();
   await expect(rows(page)).toHaveCount(2);
+});
+
+test('a report is found from any page, and the filters can be cleared', async ({ page }) => {
+  await login(page, seed.admin.email, seed.admin.password);
+  // The number opens the report itself, a word opens the list.
+  const find = page.getByLabel('Find a report');
+  await find.fill(`cf-${seed.issues.pothole.slice(0, 8)}`);
+  await find.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Deep pothole on MG Road' })).toBeVisible();
+  await find.fill('garbage');
+  await find.press('Enter');
+  await expect(rows(page)).toHaveCount(1);
+
+  await page.getByLabel('Search issues').fill('nothing like this');
+  await expect(page.getByText('No issues match these filters')).toBeVisible();
+  await page.getByRole('button', { name: 'Show all issues' }).click();
+  await expect(rows(page)).toHaveCount(3);
+  await expect(page.getByLabel('Search issues')).toHaveValue('');
+});
+
+test('the overview says what to handle first', async ({ page }) => {
+  await login(page, seed.admin.email, seed.admin.password);
+  const first = page.getByRole('list', { name: 'Handle these first' }).getByRole('listitem');
+  await expect(first).toHaveCount(3);
+  await first.first().getByRole('link').click();
+  await expect(page.getByRole('region', { name: 'Progress' })).toBeVisible();
 });
 
 test('a long list is paged, searched and sorted by the server', async ({ page }) => {
@@ -281,12 +309,12 @@ test('the issue page shows what the photo proved and links to possible duplicate
   await expect(evidence).toContainText('20 m away');
 
   // A note written for one issue must not follow you to the next.
-  await page.getByLabel('Note for the citizen (optional)').fill('For the first issue only');
+  await page.getByLabel('Message to the resident (optional)').fill('For the first issue only');
   await evidence.getByRole('link', { name: 'Big hole near the signal' }).click();
   await expect(page.getByRole('heading', { name: 'Big hole near the signal' })).toBeVisible();
   await expect(evidence).toContainText('No photo was attached.');
   await expect(evidence.getByRole('link', { name: 'Deep pothole on MG Road' })).toBeVisible();
-  await expect(page.getByLabel('Note for the citizen (optional)')).toHaveValue('');
+  await expect(page.getByLabel('Message to the resident (optional)')).toHaveValue('');
 
   expect((await callAs(page, seed.admin, 'DELETE', `/api/issues/${duplicate.id}`)).status()).toBe(204);
 });
@@ -305,7 +333,7 @@ test('issue page shows the reporter, photo and timeline', async ({ page }) => {
   await expect(page.getByText(seed.asha.email)).toBeVisible();
   const timeline = page.getByRole('list', { name: 'Timeline' });
   await expect(timeline.getByText('Reported')).toBeVisible();
-  await expect(timeline.getByText('Open → In Progress')).toBeVisible();
+  await expect(timeline.getByText('Open → In progress')).toBeVisible();
   await expect(timeline.getByText('Crew scheduled for Monday')).toBeVisible();
 
   await page.goto(`/issue/${seed.issues.pothole}`);
@@ -319,19 +347,19 @@ test('staff can change status and category and leave a note for the citizen', as
   await login(page, seed.admin.email, seed.admin.password);
   await page.goto(`/issue/${seed.issues.garbage}`);
 
-  await pickOption(page, 'Status', 'In Progress');
+  await setStatus(page, 'In progress');
   await pickOption(page, 'Category', 'Drainage / sewage');
-  await page.getByLabel('Note for the citizen (optional)').fill('Sanitation team informed');
-  await page.getByRole('button', { name: 'Save update' }).click();
+  await page.getByLabel('Message to the resident (optional)').fill('Sanitation team informed');
+  await page.getByRole('button', { name: 'Mark as in progress' }).click();
   await expect(page.getByText('Update saved')).toBeVisible();
 
   const timeline = page.getByRole('list', { name: 'Timeline' });
-  await expect(timeline.getByText('Open → In Progress')).toBeVisible();
+  await expect(timeline.getByText('Open → In progress')).toBeVisible();
   await expect(timeline.getByText('Sanitation team informed')).toBeVisible();
   await expect(page.getByText('Drainage / sewage').first()).toBeVisible();
 
   // A note on its own is also a valid update.
-  await page.getByLabel('Note for the citizen (optional)').fill('Truck arriving tomorrow 9am');
+  await page.getByLabel('Message to the resident (optional)').fill('Truck arriving tomorrow 9am');
   await page.getByRole('button', { name: 'Save update' }).click();
   await expect(timeline.getByText('Truck arriving tomorrow 9am')).toBeVisible();
 });
@@ -340,21 +368,22 @@ test('resolving an issue with a resolution photo', async ({ page }) => {
   await login(page, seed.admin.email, seed.admin.password);
   await page.goto(`/issue/${seed.issues.pothole}`);
 
-  await pickOption(page, 'Status', 'Resolved');
-  await page.getByLabel('Note for the citizen (optional)').fill('Pothole filled and levelled');
-  await page.getByRole('button', { name: 'Save update' }).click();
-  await expect(page.getByText('Update saved')).toBeVisible();
-
+  await setStatus(page, 'Resolved');
+  await page.getByLabel('Message to the resident (optional)').fill('Pothole filled and levelled');
+  // Status, message and photo are saved in one go.
   await page.getByLabel('Resolution photo file').setInputFiles(RESOLUTION_PHOTO);
-  await page.getByRole('button', { name: 'Upload', exact: true }).click();
-  await expect(page.getByText('Photo uploaded.')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Preview' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mark as resolved' }).click();
+  await expect(page.getByText('Update saved')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Preview' })).toHaveCount(0);
 
   const resolved = page.getByRole('img', { name: 'Resolved', exact: true });
   await expect(resolved).toBeVisible();
   await expect.poll(() => resolved.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
   const timeline = page.getByRole('list', { name: 'Timeline' });
   await expect(timeline.getByText('Open → Resolved')).toBeVisible();
-  await expect(timeline.getByText('Photo added')).toBeVisible();
+  await expect(timeline.getByRole('listitem')).toHaveCount(2);
+  await expect(timeline.getByRole('img', { name: 'Update photo' })).toBeVisible();
 });
 
 test('a repair is checked again: a contractor is named, the damage is back, the issue opens again', async ({ page, context }) => {

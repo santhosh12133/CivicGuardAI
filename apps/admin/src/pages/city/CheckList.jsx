@@ -4,11 +4,13 @@ import {
   TablePagination, TextField, Typography, useMediaQuery,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
+import CityIcon from "@mui/icons-material/AccountBalanceOutlined";
 import CloseIcon from "@mui/icons-material/Close";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { cityAPI, errorText, thumbUrl } from "../../api/api";
 import { categoryLabel, formatDay, localDate, useCategories } from "../../categories";
 import { READINGS, REASONS, VISIT_RESULTS, count, mapsLink, number } from "../../city";
+import EmptyState from "../../components/EmptyState";
 import MarkedNote from "../../components/MarkedNote";
 import HandoverCard from "../../components/HandoverCard";
 import VisitDialog from "../../components/VisitDialog";
@@ -281,9 +283,15 @@ const CheckList = ({ summary, refresh, openTab, isAdmin }) => {
 
   if (summary && !summary.records) {
     return (
-      <Alert severity="info" action={isAdmin && <Button color="inherit" onClick={() => openTab("files")}>Add a file</Button>}>
-        Start with the city&apos;s file of complaints. CivicFix reads the closing notes and lists the closures that are worth a look. {!isAdmin && "An admin can add it."}
-      </Alert>
+      <EmptyState icon={CityIcon} title="Start with the city's file of complaints"
+        action={isAdmin && <Button variant="contained" size="large" onClick={() => openTab("files")}>Add a file</Button>}
+        steps={[
+          { title: "Add the file", text: "The complaints as a spreadsheet (CSV), as the city's own system saves them." },
+          { title: "CivicFix reads the closing notes", text: "In English and Kannada. It finds complaints that were closed without a repair." },
+          { title: "Look at those places first", text: "The list says why each one is on it. A visit or a message settles it." },
+        ]}>
+        {isAdmin ? "Complaints can be closed on paper while the street stays broken. CivicFix shows which ones are worth a look." : "Nothing has been added yet. An admin can add the file."}
+      </EmptyState>
     );
   }
   return (

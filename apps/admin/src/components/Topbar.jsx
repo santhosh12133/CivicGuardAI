@@ -28,6 +28,8 @@ import { useLocation } from 'react-router-dom';
 import { useColorMode } from '../theme/ColorMode';
 import { authAPI } from '../api/api';
 import NotificationBell from './NotificationBell';
+import FindReport from './FindReport';
+import Logo from './Logo';
 
 const ChangePasswordDialog = ({ open, onClose }) => {
   const [current, setCurrent] = useState('');
@@ -97,24 +99,11 @@ const ChangePasswordDialog = ({ open, onClose }) => {
   );
 };
 
-const PAGE_TITLES = [
-  ['/issue/', 'Issue'],
-  ['/issues', 'Issues'],
-  ['/map', 'Map'],
-  ['/checks', 'Repair checks'],
-  ['/city', 'City records'],
-  ['/trials', 'Ward trials'],
-  ['/staff', 'Staff'],
-  ['/activity', 'Activity'],
-  ['/', 'Overview'],
-];
-
 const Topbar = ({ user, onMenuClick }) => {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [menuAt, setMenuAt] = useState(null);
   const { mode, toggle } = useColorMode();
   const { pathname } = useLocation();
-  const title = (PAGE_TITLES.find(([prefix]) => (prefix === '/' ? pathname === '/' : pathname.startsWith(prefix))) || [])[1];
   const name = user?.name || user?.email || 'Officer';
   const nextMode = mode === 'dark' ? 'light' : 'dark';
 
@@ -129,9 +118,12 @@ const Topbar = ({ user, onMenuClick }) => {
         <IconButton edge="start" onClick={onMenuClick} aria-label="Open menu" sx={{ display: { md: 'none' } }}>
           <MenuIcon />
         </IconButton>
-        <Typography variant="subtitle1" component="div" sx={{ flexGrow: 1, fontWeight: 600, color: 'text.secondary' }}>
-          {title}
-        </Typography>
+        <Box sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center', gap: 1, flexGrow: { xs: 1, sm: 0 }, mr: { sm: 2 } }}>
+          <Logo size={26} />
+          <Typography component="span" sx={{ fontWeight: 800, letterSpacing: '-0.01em' }}>CivicFix</Typography>
+        </Box>
+        {/* The list of issues has its own, larger search. */}
+        <Box sx={{ display: { xs: 'none', sm: 'block' }, flexGrow: 1 }}>{pathname !== '/issues' && <FindReport />}</Box>
         <NotificationBell />
         <Tooltip title={`Switch to ${nextMode} mode`}>
           <IconButton onClick={toggle} aria-label={`Switch to ${nextMode} mode`}>

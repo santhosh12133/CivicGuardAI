@@ -58,6 +58,7 @@ const fitsTheScreen = async (page) => expect(await page.evaluate(() => {
   const main = document.querySelector('main') || document.body;
   return Math.max(main.scrollWidth - main.clientWidth, document.documentElement.scrollWidth - window.innerWidth);
 })).toBeLessThanOrEqual(1);
+const setStatus = (page, name) => page.getByRole('group', { name: 'Status' }).getByRole('button', { name, exact: true }).click();
 const row = (page, id) => page.getByRole('listitem', { name: `Complaint ${id}` });
 const engineer = { email: `engineer-${Date.now()}@example.com`, name: 'Meena Engineer' };
 
@@ -152,8 +153,8 @@ test('a visit finds the damage: an issue opens, goes to the agency and closes wi
   await expect(card).toContainText('Their number: W/118');
 
   // It can't be closed behind the agency's back.
-  await pick(page, page, 'Status', 'Resolved');
-  await page.getByRole('button', { name: 'Save update' }).click();
+  await setStatus(page, 'Resolved');
+  await page.getByRole('button', { name: 'Mark as resolved' }).click();
   await expect(page.getByText(/BWSSB has this issue/)).toBeVisible();
 
   await card.getByRole('button', { name: 'They repaired it' }).click();
@@ -402,7 +403,7 @@ test('the trial is finished: the seal opens and the report can be signed', async
   // On paper: the report and nothing else.
   await page.emulateMedia({ media: 'print' });
   await expect(report).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Logout' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
   await expect(report.getByRole('button', { name: 'Print or save as PDF' })).toBeHidden();
   await page.emulateMedia({ media: 'screen' });
 });

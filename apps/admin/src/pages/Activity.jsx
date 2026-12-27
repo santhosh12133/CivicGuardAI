@@ -4,6 +4,8 @@ import {
   TablePagination, TableRow, TextField, Typography,
 } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
+import ActivityIcon from "@mui/icons-material/HistoryOutlined";
+import EmptyState from "../components/EmptyState";
 import { auditAPI, issuesAPI, errorText } from "../api/api";
 import { formatDay, priorityOf } from "../categories";
 import { VISIT_RESULTS } from "../city";
@@ -122,10 +124,16 @@ const Activity = () => {
       </Stack>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-      <Paper variant="outlined" sx={{ borderRadius: "14px" }}>
+      {data?.total === 0 ? (
+        <EmptyState icon={ActivityIcon} title={action ? "Nothing of this kind yet" : "Nothing recorded yet"}>
+          Who assigned an issue, changed a priority, added staff or sent a notice: it is written down here, with the time.
+        </EmptyState>
+      ) : (
+      <Paper variant="outlined" sx={{ borderRadius: "14px", overflow: "hidden" }}>
         <TableContainer>
-          <Table aria-label="Activity" sx={{ minWidth: 820 }}>
-            <TableHead>
+          {/* On a phone every entry is a block with its facts below each other. */}
+          <Table aria-label="Activity" sx={{ display: { xs: "block", md: "table" }, "& tbody": { display: { xs: "block", md: "table-row-group" } }, "& tbody tr": { display: { xs: "block", md: "table-row" }, py: { xs: 1.5, md: 0 }, borderBottom: { xs: 1, md: 0 }, borderColor: "divider" }, "& tbody td": { display: { xs: "block", md: "table-cell" }, py: { xs: 0.25, md: 1.5 }, borderBottom: { xs: 0, md: 1 }, borderColor: "divider" }, "& tbody td:empty": { display: { xs: "none", md: "table-cell" } } }}>
+            <TableHead sx={{ display: { xs: "none", md: "table-header-group" } }}>
               <TableRow>
                 <TableCell>When</TableCell>
                 <TableCell>Who</TableCell>
@@ -138,14 +146,11 @@ const Activity = () => {
               {!data && !error && [0, 1, 2].map((key) => (
                 <TableRow key={key}><TableCell colSpan={5}><Skeleton /></TableCell></TableRow>
               ))}
-              {data?.entries.length === 0 && (
-                <TableRow><TableCell colSpan={5}><Typography color="text.secondary" variant="body2">Nothing recorded yet.</Typography></TableCell></TableRow>
-              )}
               {data?.entries.map((entry) => (
                 <TableRow key={entry.id}>
                   <TableCell sx={{ whiteSpace: "nowrap" }}>{new Date(entry.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</TableCell>
                   <TableCell>{entry.actor?.name || "—"}</TableCell>
-                  <TableCell>{ACTIONS[entry.action] || entry.action}</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }}>{ACTIONS[entry.action] || entry.action}</TableCell>
                   <TableCell sx={{ overflowWrap: "anywhere" }}>
                     {entry.target?.type === "issue" && entry.action !== "issue.deleted" ? (
                       <Link component={RouterLink} to={`/issue/${entry.target.id}`}>{entry.target.label}</Link>
@@ -169,6 +174,7 @@ const Activity = () => {
           onRowsPerPageChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); }}
         />
       </Paper>
+      )}
     </Box>
   );
 };

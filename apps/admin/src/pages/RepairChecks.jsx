@@ -6,6 +6,8 @@ import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { repairsAPI, errorText, thumbUrl } from "../api/api";
 import { categoryLabel, formatDay, localDate, useCategories } from "../categories";
 import { RESULTS, checkTitle, dueText, isDue, responsibleText } from "../repairs";
+import ChecksIcon from "@mui/icons-material/FactCheckOutlined";
+import EmptyState from "../components/EmptyState";
 import RecordVisitDialog from "../components/RecordVisitDialog";
 
 const TABS = [
@@ -129,14 +131,12 @@ const RepairChecks = () => {
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {saved && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSaved("")}>{saved}</Alert>}
 
-      <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" }, gap: 1.5, alignItems: "start" }}>
+      <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" }, gap: 1.5 }}>
         {!data && !error && [0, 1, 2].map((key) => <Skeleton key={key} component="li" variant="rounded" height={144} sx={{ borderRadius: "14px" }} />)}
         {data?.checks.map((check) => <CheckRow key={check.id} check={check} categories={categories} onVisit={setVisiting} />)}
       </Box>
       {data?.total === 0 && (
-        <Paper variant="outlined" sx={{ p: 4, borderRadius: "14px", textAlign: "center" }}>
-          <Typography color="text.secondary">{category ? "Nothing here in this category." : tab.empty}</Typography>
-        </Paper>
+        <EmptyState icon={ChecksIcon} title={category ? "Nothing here in this category" : "Nothing here"}>{category ? "Other categories may have some." : tab.empty}</EmptyState>
       )}
       {data?.total > 0 && (
         <TablePagination component="div" count={data.total} page={page} rowsPerPage={pageSize} rowsPerPageOptions={[20, 50, 100]}
