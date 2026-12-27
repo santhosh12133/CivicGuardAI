@@ -39,7 +39,17 @@ api.interceptors.request.use(
 
 // A refresh token works once, so only one tab may renew at a time. The others
 // wait and then find the new token. (Browsers offer locks on https and localhost.)
-const oneTabAtATime = (work) => (navigator.locks ? navigator.locks.request("civicfix-session", work) : work());
+const LOCK = "civicfix-session";
+const oneTabAtATime = async (work) => {
+  if (!navigator.locks) return work();
+  const first = await navigator.locks.request(LOCK, { ifAvailable: true }, async (lock) => lock && { result: await work() });
+  if (first) return first.result;
+  return navigator.locks.request(LOCK, async () => {
+    // Another tab has just renewed. What it stored takes a moment to reach this one.
+    await new Promise((resolve) => { setTimeout(resolve, 150); });
+    return work();
+  });
+};
 
 const renew = async (expired) => {
   const current = session.token();
