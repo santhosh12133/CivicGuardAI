@@ -6,13 +6,7 @@ import {
   categoryLabel,
   CATEGORY_ICONS,
 } from '../utils/categories';
-import {
-  Icon,
-  PressableScale,
-  ProgressTrack,
-  StatusBadge,
-  Tag,
-} from '../ui/components';
+import { Icon, PressableScale, StatusBadge, Tag } from '../ui/components';
 import { colors, radius, space, type } from '../ui/theme';
 import { timeAgo } from '../ui/time';
 import { addressOf, coordinatesOf } from '../utils/report';
@@ -28,7 +22,7 @@ const IssueCard = ({ issue, onPress }) => {
   const showsFix =
     issue.status === 'Resolved' && Boolean(issue.resolved_photo_url);
   const photo = showsFix ? issue.resolved_photo_url : issue.photo_url;
-  // A photo that will not load falls back to the compact category tile.
+  // A photo that will not load falls back to the category's symbol.
   const [photoFailed, setPhotoFailed] = useState(false);
   useEffect(() => setPhotoFailed(false), [photo]);
   const icon = CATEGORY_ICONS[issue.category] || CATEGORY_ICONS.other;
@@ -40,54 +34,65 @@ const IssueCard = ({ issue, onPress }) => {
       style={styles.card}
       accessibilityLabel={issue.title}
     >
-      {photo && !photoFailed ? (
+      <View style={styles.row}>
         <View>
-          <RemotePhoto
-            url={photo}
-            style={styles.photo}
-            compact
-            thumb
-            onFailed={() => setPhotoFailed(true)}
-            accessibilityLabel={
-              showsFix
-                ? 'Photo of the fix from the city team'
-                : 'Photo of the reported problem'
-            }
-          />
+          {photo && !photoFailed ? (
+            <RemotePhoto
+              url={photo}
+              style={styles.photo}
+              compact
+              thumb
+              onFailed={() => setPhotoFailed(true)}
+              accessibilityLabel={
+                showsFix
+                  ? 'Photo of the fix from the city team'
+                  : 'Photo of the reported problem'
+              }
+            />
+          ) : (
+            <View style={[styles.photo, styles.noPhoto]}>
+              <Icon name={icon} size={30} color={colors.muted} />
+            </View>
+          )}
           {showsFix ? (
-            <View style={styles.fixLabel}>
-              <Icon name="check-decagram" size={14} color="#ffffff" />
-              <Text style={styles.fixText}>Photo after the fix</Text>
+            <View style={styles.fixMark}>
+              <Icon name="check" size={14} color="#ffffff" />
             </View>
           ) : null}
         </View>
-      ) : (
-        <View style={[styles.photo, styles.noPhoto]}>
-          <Icon name={icon} size={30} color={colors.faint} />
-        </View>
-      )}
 
-      <View style={styles.body}>
-        <View style={styles.metaRow}>
-          <StatusBadge status={issue.status} />
-          <Text style={type.micro}>
-            {timeAgo(issue.created_at || issue.createdAt)}
+        <View style={styles.body}>
+          <View style={styles.metaRow}>
+            <StatusBadge status={issue.status} />
+            <Text style={type.micro}>
+              {timeAgo(issue.created_at || issue.createdAt)}
+            </Text>
+          </View>
+          <Text style={styles.title} numberOfLines={2}>
+            {issue.title}
           </Text>
+          <Text style={type.caption} numberOfLines={1}>
+            {categoryLabel(categories, issue.category)}
+          </Text>
+          <View style={styles.place}>
+            <Icon name="map-marker-outline" size={14} color={colors.muted} />
+            <Text style={[type.caption, styles.placeText]} numberOfLines={1}>
+              {placeLine(issue)}
+            </Text>
+          </View>
         </View>
-        <Text style={[type.heading, styles.title]} numberOfLines={2}>
-          {issue.title}
-        </Text>
-        {issue.description ? (
-          <Text style={[type.body, styles.description]} numberOfLines={2}>
-            {issue.description}
-          </Text>
-        ) : null}
-        <ProgressTrack status={issue.status} compact />
+      </View>
+
+      {issue.is_mine || issue.support_count > 0 || showsFix ? (
         <View style={styles.footer}>
-          <Tag icon={icon}>{categoryLabel(categories, issue.category)}</Tag>
           {issue.is_mine ? (
             <Tag tone="brand" icon="account-outline">
               Your report
+            </Tag>
+          ) : null}
+          {showsFix ? (
+            <Tag icon="image-multiple-outline">
+              {issue.photo_url ? 'See before and after' : 'Photo after the fix'}
             </Tag>
           ) : null}
           {issue.support_count > 0 ? (
@@ -96,13 +101,7 @@ const IssueCard = ({ issue, onPress }) => {
             </Tag>
           ) : null}
         </View>
-        <View style={styles.place}>
-          <Icon name="map-marker-outline" size={15} color={colors.faint} />
-          <Text style={[type.caption, styles.placeText]} numberOfLines={1}>
-            {placeLine(issue)}
-          </Text>
-        </View>
-      </View>
+      ) : null}
     </PressableScale>
   );
 };
@@ -113,45 +112,45 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.line,
-    overflow: 'hidden',
-    marginBottom: space.md + 2,
+    padding: space.md,
+    marginBottom: space.md,
   },
-  photo: { width: '100%', aspectRatio: 16 / 9 },
+  row: { flexDirection: 'row', gap: space.md },
+  photo: { width: 96, height: 96, borderRadius: radius.md },
   noPhoto: {
     backgroundColor: colors.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
-    aspectRatio: 3,
   },
-  fixLabel: {
+  fixMark: {
     position: 'absolute',
-    left: space.md,
-    bottom: space.md,
-    flexDirection: 'row',
+    right: 6,
+    bottom: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(21,128,61,0.92)',
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    justifyContent: 'center',
+    backgroundColor: colors.success,
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
   },
-  fixText: { color: '#ffffff', fontSize: 12, fontWeight: '600' },
-  body: { padding: space.lg, gap: space.sm + 2 },
+  body: { flex: 1, minWidth: 0, gap: 2 },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginBottom: 2,
   },
-  title: { marginTop: 2 },
-  description: { color: colors.muted, marginTop: -4 },
+  title: { ...type.bodyStrong, fontSize: 16 },
+  place: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  placeText: { flex: 1 },
   footer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.sm,
-    marginTop: 2,
+    marginTop: space.md,
   },
-  place: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  placeText: { flex: 1 },
 });
 
 export default IssueCard;

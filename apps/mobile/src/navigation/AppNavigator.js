@@ -35,7 +35,6 @@ const stackOptions = {
 const TAB_ICONS = {
   Home: ['home-outline', 'home'],
   MyReports: ['document-text-outline', 'document-text'],
-  Report: ['add-circle-outline', 'add-circle'],
   Profile: ['person-circle-outline', 'person-circle'],
 };
 
@@ -46,20 +45,26 @@ const tabOptions =
     animation: 'fade',
     sceneStyle: { backgroundColor: colors.background },
     tabBarActiveTintColor: colors.brand,
-    tabBarInactiveTintColor: colors.faint,
+    tabBarInactiveTintColor: colors.muted,
     tabBarLabelStyle: styles.tabLabel,
     // Sized from the safe-area inset so labels clear Android's gesture bar.
     tabBarStyle: [
       styles.tabBar,
-      { height: 62 + insets.bottom, paddingBottom: insets.bottom + 8 },
+      { height: 64 + insets.bottom, paddingBottom: insets.bottom + 8 },
     ],
-    tabBarIcon: ({ color, focused }) => (
-      <Ionicons
-        name={TAB_ICONS[route.name][focused ? 1 : 0]}
-        color={color}
-        size={24}
-      />
-    ),
+    tabBarIcon: ({ color, focused }) =>
+      route.name === 'Report' ? (
+        // Reporting is what the app is for: its button stands out on every tab.
+        <View style={styles.reportIcon}>
+          <Ionicons name="add" color="#ffffff" size={24} />
+        </View>
+      ) : (
+        <Ionicons
+          name={TAB_ICONS[route.name][focused ? 1 : 0]}
+          color={color}
+          size={24}
+        />
+      ),
   });
 
 // An explicit label, so screen readers (and the tests) read "My reports"
@@ -169,6 +174,14 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     elevation: 0,
     paddingTop: 8,
+  },
+  reportIcon: {
+    width: 46,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.brand,
   },
   tabLabel: { fontSize: 12, fontWeight: '600' },
 });

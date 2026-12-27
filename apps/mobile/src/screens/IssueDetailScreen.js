@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useFocusEffect, useRoute } from '@react-navigation/native';
 import api from '../utils/api';
+import IssuePhotos from '../components/IssuePhotos';
 import RemotePhoto from '../components/RemotePhoto';
 import { placeLine, supportText } from '../components/IssueCard';
 import {
@@ -29,7 +30,7 @@ import {
   Tag,
 } from '../ui/components';
 import TopBar from '../ui/TopBar';
-import { colors, radius, space, statusInfo, STATUS, type } from '../ui/theme';
+import { colors, radius, space, statusInfo, type } from '../ui/theme';
 import { dateTime, shortDate } from '../ui/time';
 import { addressOf, coordinatesOf, referenceOf } from '../utils/report';
 
@@ -309,7 +310,8 @@ const IssueDetailScreen = ({ navigation }) => {
   }
 
   const icon = CATEGORY_ICONS[issue.category] || CATEGORY_ICONS.other;
-  const resolvedPhoto = issue.status === 'Resolved' && issue.resolved_photo_url;
+  // Photos already shown at the top are not repeated in the updates.
+  const shownAbove = [issue.photo_url, issue.resolved_photo_url];
   const updates = Array.isArray(issue.updates) ? issue.updates : [];
 
   return (
@@ -326,14 +328,7 @@ const IssueDetailScreen = ({ navigation }) => {
         }
         showsVerticalScrollIndicator={false}
       >
-        {issue.photo_url ? (
-          <RemotePhoto
-            url={issue.photo_url}
-            style={styles.photo}
-            testID="issue-photo"
-            accessibilityLabel="Photo of the reported problem"
-          />
-        ) : null}
+        <IssuePhotos issue={issue} />
 
         <View style={styles.tags}>
           <StatusBadge status={issue.status} />
@@ -358,31 +353,6 @@ const IssueDetailScreen = ({ navigation }) => {
           <SectionTitle>Progress</SectionTitle>
           <ProgressTrack status={issue.status} dates={stepDates(issue)} />
         </Card>
-
-        {resolvedPhoto ? (
-          <Card style={[styles.section, styles.resolvedCard]}>
-            <View style={styles.resolvedHead}>
-              <Icon
-                name="check-decagram"
-                size={20}
-                color={STATUS.Resolved.color}
-              />
-              <Text style={[type.heading, { color: STATUS.Resolved.text }]}>
-                Resolution photo
-              </Text>
-            </View>
-            <Text style={[type.caption, styles.resolvedCaption]}>
-              Taken by the city team when the work was done.
-            </Text>
-            <RemotePhoto
-              url={issue.resolved_photo_url}
-              style={styles.resolvedPhoto}
-              resizeMode="cover"
-              testID="resolution-photo"
-              accessibilityLabel="Resolution photo from the city team"
-            />
-          </Card>
-        ) : null}
 
         {issue.can_confirm_repair ? (
           <RepairAnswerCard
@@ -469,7 +439,8 @@ const IssueDetailScreen = ({ navigation }) => {
                     {update.note ? (
                       <Text style={type.body}>{update.note}</Text>
                     ) : null}
-                    {update.photo_url ? (
+                    {update.photo_url &&
+                    !shownAbove.includes(update.photo_url) ? (
                       <RemotePhoto
                         url={update.photo_url}
                         style={styles.timelinePhoto}
@@ -500,7 +471,6 @@ const styles = StyleSheet.create({
     paddingTop: space.sm,
     paddingBottom: space.xxxl,
   },
-  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.lg },
   photoSkeleton: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.lg },
 
   tags: {
@@ -511,11 +481,6 @@ const styles = StyleSheet.create({
   },
   title: { marginTop: space.md },
   section: { marginTop: space.lg },
-
-  resolvedCard: { borderColor: '#bbf7d0', backgroundColor: '#f7fdf9' },
-  resolvedHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  resolvedCaption: { marginTop: 2, marginBottom: space.md },
-  resolvedPhoto: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.md },
 
   answerText: { marginTop: 2 },
   answerError: { marginTop: space.md },

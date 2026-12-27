@@ -405,40 +405,32 @@ const ReportScreen = ({ navigation }) => {
                 resizeMode="cover"
                 accessibilityLabel="Selected photo"
               />
-            ) : (
-              <Pressable
-                onPress={() => handlePickImage('camera')}
-                style={styles.dropzone}
-                accessibilityRole="button"
-              >
-                <View style={styles.dropIcon}>
-                  <Icon name="camera-outline" size={26} color={colors.brand} />
-                </View>
-                <Text style={type.bodyStrong}>Add a photo of the problem</Text>
-                <Text style={type.caption}>
-                  Take one now or choose one from your gallery
-                </Text>
-              </Pressable>
-            )}
+            ) : null}
             <View style={styles.photoButtons}>
-              <Button
-                variant="secondary"
-                compact
-                icon="camera-outline"
-                title={photo ? 'Retake' : 'Take photo'}
-                onPress={() => handlePickImage('camera')}
-                testID="report-camera"
-                style={styles.photoButton}
-              />
-              <Button
-                variant="secondary"
-                compact
-                icon="image-outline"
-                title={photo ? 'Choose another' : 'Gallery'}
-                onPress={() => handlePickImage('gallery')}
-                testID="report-gallery"
-                style={styles.photoButton}
-              />
+              {[
+                ['camera', photo ? 'Retake' : 'Take photo', 'camera-outline'],
+                [
+                  'gallery',
+                  photo ? 'Choose another' : 'From gallery',
+                  'image-outline',
+                ],
+              ].map(([source, title, icon]) => (
+                <Pressable
+                  key={source}
+                  onPress={() => handlePickImage(source)}
+                  android_ripple={{ color: 'rgba(37,99,235,0.08)' }}
+                  style={[styles.photoTile, photo && styles.photoTileSmall]}
+                  accessibilityRole="button"
+                  testID={`report-${source}`}
+                >
+                  <Icon
+                    name={icon}
+                    size={photo ? 20 : 28}
+                    color={colors.brand}
+                  />
+                  <Text style={styles.photoTileText}>{title}</Text>
+                </Pressable>
+              ))}
             </View>
             {permissionError ? (
               <Banner tone="warning">{permissionError}</Banner>
@@ -632,27 +624,20 @@ const styles = StyleSheet.create({
   stepNumberText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
   stepHint: { marginTop: -6 },
 
-  dropzone: {
+  photoTile: {
+    flex: 1,
+    minHeight: 96,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: space.xxl,
-    paddingHorizontal: space.lg,
     borderRadius: radius.md,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
+    borderWidth: 1,
     borderColor: colors.brandLine,
     backgroundColor: '#f8faff',
+    overflow: 'hidden',
   },
-  dropIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.brandSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
+  photoTileSmall: { minHeight: 48, flexDirection: 'row' },
+  photoTileText: { ...type.bodyStrong, color: colors.brandPressed },
   preview: {
     width: '100%',
     aspectRatio: 4 / 3,
@@ -660,7 +645,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceAlt,
   },
   photoButtons: { flexDirection: 'row', gap: space.sm },
-  photoButton: { flex: 1 },
 
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   tile: {

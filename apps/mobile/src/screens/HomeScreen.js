@@ -75,13 +75,12 @@ const Pill = ({ label, count, icon, selected, onPress, testID, dot }) => (
 
 const LoadingList = () => (
   <View style={styles.skeletons}>
-    {[0, 1].map((key) => (
+    {[0, 1, 2, 3].map((key) => (
       <View key={key} style={styles.skeletonCard}>
         <Skeleton style={styles.skeletonPhoto} />
         <View style={styles.skeletonBody}>
           <Skeleton style={{ width: 90, height: 20, borderRadius: 10 }} />
           <Skeleton style={{ width: '80%', height: 18 }} />
-          <Skeleton style={{ width: '95%', height: 14 }} />
           <Skeleton style={{ width: '60%', height: 14 }} />
         </View>
       </View>
@@ -245,7 +244,7 @@ const HomeScreen = ({ navigation, mine = false }) => {
             ? loaded
               ? reportsMade(made)
               : 'Reports you have made'
-            : 'Problems reported in your community'
+            : 'Reports from your city'
         }
         right={
           mine ? null : (
@@ -495,7 +494,7 @@ const styles = StyleSheet.create({
   pillDot: { width: 8, height: 8, borderRadius: 4 },
   pillText: { fontSize: 14, fontWeight: '500', color: colors.ink2 },
   pillTextSelected: { color: '#ffffff' },
-  pillCount: { fontSize: 13, fontWeight: '600', color: colors.faint },
+  pillCount: { fontSize: 13, fontWeight: '600', color: colors.muted },
   pillCountSelected: { color: 'rgba(255,255,255,0.7)' },
 
   resultsRow: {
@@ -525,10 +524,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.line,
-    overflow: 'hidden',
+    flexDirection: 'row',
+    gap: space.md,
+    padding: space.md,
   },
-  skeletonPhoto: { width: '100%', aspectRatio: 16 / 9, borderRadius: 0 },
-  skeletonBody: { padding: space.lg, gap: space.md },
+  skeletonPhoto: { width: 96, height: 96, borderRadius: radius.md },
+  skeletonBody: { flex: 1, gap: space.md },
 });
 
 export default HomeScreen;

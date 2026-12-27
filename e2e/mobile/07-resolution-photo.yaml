@@ -27,12 +27,12 @@ name: A citizen sees the resolution photo on a fixed report and says whether it 
     direction: DOWN
 # The card shows the fix photo instead of the original report photo.
 - scrollUntilVisible:
-    element: "Photo after the fix"
+    element: "See before and after"
     direction: DOWN
 - takeScreenshot: 07-my-reports-fixed
 - tapOn: "Blocked drain near the market"
 - extendedWaitUntil:
-    visible: "Resolution photo"
+    visible: "After the repair"
     timeout: 30000
 # The image itself downloaded and decoded, not just an empty box.
 - extendedWaitUntil:
@@ -42,6 +42,16 @@ name: A citizen sees the resolution photo on a fixed report and says whether it 
 - assertNotVisible:
     id: "resolution-photo-failed"
 - takeScreenshot: 07-resolution-photo
+# The problem as it was, one touch away.
+- tapOn:
+    id: "photo-before"
+- extendedWaitUntil:
+    visible:
+      id: "issue-photo-loaded"
+    timeout: 30000
+- takeScreenshot: 07-before
+- tapOn:
+    id: "photo-after"
 # "Is it really fixed?" The answer can be changed.
 - scrollUntilVisible:
     element:
